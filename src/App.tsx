@@ -2,6 +2,7 @@ import { useState } from 'react'
 import './App.css'
 import { CategoryFilter } from './components/CategoryFilter'
 import { ProductCard } from './components/ProductCard'
+import { ThemeToggle } from './components/ThemeToggle'
 import { tables } from './data/tables'
 
 const categories = ['Все', ...new Set(tables.map((t) => t.category))]
@@ -21,9 +22,12 @@ function App() {
     <>
       <header className="header">
         <span className="header__logo">СтолДом</span>
-        <span className="header__cart" aria-label={`Товаров в корзине: ${cartCount}`}>
-          🛒 {cartCount}
-        </span>
+        <div className="header__actions">
+          <ThemeToggle />
+          <span className="header__cart" aria-label={`Товаров в корзине: ${cartCount}`}>
+            🛒 {cartCount}
+          </span>
+        </div>
       </header>
 
       <main className="main">

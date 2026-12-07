@@ -15,7 +15,7 @@ function TableIllustration({ color }: { color: string }) {
       <rect x="10" y="22" width="100" height="10" rx="3" fill={color} />
       <rect x="20" y="32" width="6" height="40" rx="2" fill={color} opacity="0.85" />
       <rect x="94" y="32" width="6" height="40" rx="2" fill={color} opacity="0.85" />
-      <ellipse cx="60" cy="74" rx="48" ry="3" fill="#000" opacity="0.08" />
+      <ellipse cx="60" cy="74" rx="48" ry="3" fill="currentColor" opacity="0.1" />
     </svg>
   )
 }

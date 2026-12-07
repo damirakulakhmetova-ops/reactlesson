@@ -8,12 +8,35 @@
   --accent: #b5652b;
   --accent-dark: #8f4d1f;
   --border: #e7e2db;
+  --rating: #c78a00;
+  --on-accent: #ffffff;
   --radius: 14px;
+
+  color-scheme: light;
 
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Dark theme: same variables, darker values. */
+:root[data-theme='dark'] {
+  --bg: #161412;
+  --surface: #211e1b;
+  --text: #f1ece6;
+  --muted: #a79f96;
+  --accent: #d9803f;
+  --accent-dark: #e8955a;
+  --border: #36312c;
+  --rating: #f0b429;
+  --on-accent: #1a1410;
+
+  color-scheme: dark;
+}
+
+body {
+  transition: background-color 0.2s, color 0.2s;
 }
 
 * {
@@ -45,6 +68,25 @@ button {
   font-weight: 800;
   font-size: 1.15rem;
   color: var(--accent);
+}
+
+.header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 1.1rem;
+  cursor: pointer;
 }
 
 .header__cart {
@@ -100,7 +142,7 @@ button {
 .chip--active {
   background: var(--text);
   border-color: var(--text);
-  color: #fff;
+  color: var(--surface);
 }
 
 .grid {
@@ -128,6 +170,7 @@ button {
 
 .card__art {
   width: 60%;
+  color: var(--text);
 }
 
 .card__badge {
@@ -137,7 +180,7 @@ button {
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 0.8rem;
   font-weight: 700;
 }
@@ -218,7 +261,7 @@ button {
 .card__rating {
   font-size: 0.9rem;
   font-weight: 600;
-  color: #c78a00;
+  color: var(--rating);
 }
 
 .card__button {
@@ -227,7 +270,7 @@ button {
   border: 0;
   border-radius: 10px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 700;
   cursor: pointer;
 }
