@@ -1,32 +1,86 @@
-# React + TypeScript + Vite
+# СтолДом — дашборд склада
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Учебный проект на React + TypeScript + Vite. Витрина магазина столов с занятия
+превращена в dashboard склада: остатки, приход и отгрузка, товары на пополнение,
+добавление нового товара и журнал операций. Вёрстка mobile-first, есть тёмная тема.
 
-Currently, two official plugins are available:
+## Запуск
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Что сделано по ДЗ
+
+1. **Dashboard склада** — сводные показатели, таблица остатков, диаграмма стоимости
+   по категориям, список «Требуют пополнения», форма нового товара, журнал операций.
+2. **Контролируемые компоненты** — значение каждого поля хранится в состоянии React
+   (`value` + `onChange`):
+   - `InventoryToolbar` — поиск, фильтр по статусу и сортировка (состояние в `App`);
+   - `CategoryFilter` — активная категория (состояние в `App`);
+   - `InventoryRow` — поле количества для прихода/отгрузки (своё состояние строки);
+   - `AddProductForm` — форма из 7 полей в одном объекте состояния, с валидацией.
+3. **Компоненты с `children`**:
+   - `Layout` — шапка + содержимое страницы через `children`;
+   - `Panel` — карточка с заголовком, в `children` любое содержимое;
+   - `StatCard` — значение показателя передаётся через `children`;
+   - `Field` — подпись и ошибка вокруг `input`/`select`, переданного через `children`.
+4. **Дерево компонентов** — ниже.
+
+## Дерево компонентов
+
+```
+App                              состояние: products, movements, search, category, status, sort
+└── Layout                       (children)
+    ├── Header
+    │   └── ThemeToggle          состояние: theme
+    └── main ← children
+        ├── section.stats
+        │   └── StatCard ×4      (children = значение)
+        └── div.dashboard
+            ├── dashboard__main
+            │   ├── Panel «Остатки»                (children, actions = кнопка «Сбросить»)
+            │   │   ├── InventoryToolbar           контролируемые: search, status, sort
+            │   │   ├── CategoryFilter             контролируемый: category
+            │   │   └── InventoryTable
+            │   │       └── InventoryRow ×N        контролируемое поле qty
+            │   │           └── StockBadge
+            │   └── Panel «Стоимость по категориям»
+            │       └── CategoryChart
+            └── dashboard__side
+                ├── Panel «Требуют пополнения»
+                │   └── LowStockList
+                │       └── StockBadge ×N
+                ├── Panel «Новый товар»
+                │   └── AddProductForm             контролируемая форма
+                │       └── Field ×7               (children = input / select)
+                └── Panel «Журнал операций»
+                    └── ActivityLog
+```
+
+### Поток данных
+
+- Данные (`products`, `movements`) живут в `App` и спускаются вниз через props.
+- Изменения поднимаются вверх через колбэки: `onAdjust(id, delta)` из `InventoryRow`,
+  `onAdd(product)` из `AddProductForm`, `onSearchChange` / `onStatusChange` /
+  `onSortChange` из `InventoryToolbar`, `onChange` из `CategoryFilter`.
+- Показатели, отфильтрованный список и список на пополнение не хранятся отдельно,
+  а вычисляются из `products` при каждом рендере.
+
+## Структура
+
+```
+src/
+├── App.tsx               корневой компонент, состояние и обработчики
+├── App.css               стили (mobile first, светлая/тёмная тема)
+├── data/products.ts      типы, начальные данные, getStatus()
+├── utils/format.ts       форматирование денег, чисел, дат
+└── components/
+    ├── Layout.tsx  Header.tsx  ThemeToggle.tsx
+    ├── Panel.tsx  StatCard.tsx  Field.tsx  StockBadge.tsx
+    ├── InventoryToolbar.tsx  CategoryFilter.tsx
+    ├── InventoryTable.tsx  InventoryRow.tsx
+    ├── AddProductForm.tsx  LowStockList.tsx
+    └── CategoryChart.tsx  ActivityLog.tsx
+```

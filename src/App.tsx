@@ -1,59 +1,178 @@
 import { useState } from 'react'
 import './App.css'
+import { ActivityLog } from './components/ActivityLog'
+import { AddProductForm, type NewProduct } from './components/AddProductForm'
+import { CategoryChart } from './components/CategoryChart'
 import { CategoryFilter } from './components/CategoryFilter'
-import { ProductCard } from './components/ProductCard'
-import { ThemeToggle } from './components/ThemeToggle'
-import { tables } from './data/tables'
+import {
+  InventoryToolbar,
+  type SortKey,
+  type StatusFilter,
+} from './components/InventoryToolbar'
+import { InventoryTable } from './components/InventoryTable'
+import { Layout } from './components/Layout'
+import { LowStockList } from './components/LowStockList'
+import { Panel } from './components/Panel'
+import { StatCard } from './components/StatCard'
+import {
+  getStatus,
+  initialMovements,
+  initialProducts,
+  type Movement,
+  type Product,
+} from './data/products'
+import { formatMoney, formatNumber } from './utils/format'
 
-const categories = ['Все', ...new Set(tables.map((t) => t.category))]
+const ALL = 'Все'
+
+const sorters: Record<SortKey, (a: Product, b: Product) => number> = {
+  name: (a, b) => a.name.localeCompare(b.name, 'ru'),
+  'stock-asc': (a, b) => a.stock - b.stock,
+  'stock-desc': (a, b) => b.stock - a.stock,
+  'value-desc': (a, b) => b.price * b.stock - a.price * a.stock,
+}
 
 function App() {
-  const [category, setCategory] = useState('Все')
-  const [cart, setCart] = useState<Record<number, number>>({})
+  // Данные склада
+  const [products, setProducts] = useState<Product[]>(initialProducts)
+  const [movements, setMovements] = useState<Movement[]>(initialMovements)
 
-  const visible =
-    category === 'Все' ? tables : tables.filter((t) => t.category === category)
-  const cartCount = Object.values(cart).reduce((sum, n) => sum + n, 0)
+  // Состояние контролируемых фильтров
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState(ALL)
+  const [status, setStatus] = useState<StatusFilter>('all')
+  const [sort, setSort] = useState<SortKey>('name')
 
-  const addToCart = (id: number) =>
-    setCart((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }))
+  const productCategories = [...new Set(products.map((p) => p.category))]
+  const categories = [ALL, ...productCategories]
+
+  const query = search.trim().toLowerCase()
+  const visible = products
+    .filter((p) => category === ALL || p.category === category)
+    .filter((p) => status === 'all' || getStatus(p) === status)
+    .filter(
+      (p) =>
+        !query ||
+        p.name.toLowerCase().includes(query) ||
+        p.sku.toLowerCase().includes(query),
+    )
+    .sort(sorters[sort])
+
+  const totalUnits = products.reduce((sum, p) => sum + p.stock, 0)
+  const totalValue = products.reduce((sum, p) => sum + p.price * p.stock, 0)
+  const needRestock = products
+    .filter((p) => getStatus(p) !== 'ok')
+    .sort((a, b) => a.stock - b.stock)
+
+  const logMovement = (entry: Omit<Movement, 'id' | 'date'>) =>
+    setMovements((prev) => [
+      { ...entry, id: (prev[0]?.id ?? 0) + 1, date: new Date().toISOString() },
+      ...prev,
+    ])
+
+  const adjustStock = (id: number, delta: number) => {
+    const product = products.find((p) => p.id === id)
+    if (!product || product.stock + delta < 0) return
+
+    setProducts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, stock: p.stock + delta } : p)),
+    )
+    logMovement({
+      productName: product.name,
+      type: delta > 0 ? 'in' : 'out',
+      qty: Math.abs(delta),
+    })
+  }
+
+  const addProduct = (draft: NewProduct) => {
+    const id = Math.max(0, ...products.map((p) => p.id)) + 1
+    const product: Product = {
+      ...draft,
+      id,
+      sku: `ST-${String(id).padStart(3, '0')}`,
+      color: '#b5652b',
+    }
+    setProducts((prev) => [...prev, product])
+    logMovement({ productName: product.name, type: 'new', qty: product.stock })
+  }
+
+  const resetFilters = () => {
+    setSearch('')
+    setCategory(ALL)
+    setStatus('all')
+    setSort('name')
+  }
 
   return (
-    <>
-      <header className="header">
-        <span className="header__logo">СтолДом</span>
-        <div className="header__actions">
-          <ThemeToggle />
-          <span className="header__cart" aria-label={`Товаров в корзине: ${cartCount}`}>
-            🛒 {cartCount}
-          </span>
-        </div>
-      </header>
+    <Layout>
+      <section className="stats">
+        <StatCard label="Позиций" hint="артикулов на складе">
+          {products.length}
+        </StatCard>
+        <StatCard label="Единиц товара" hint="всего на полках">
+          {formatNumber(totalUnits)}
+        </StatCard>
+        <StatCard label="Стоимость склада" hint="по розничной цене">
+          {formatMoney(totalValue)}
+        </StatCard>
+        <StatCard
+          label="Нужно пополнить"
+          hint="мало или нет в наличии"
+          tone={needRestock.length > 0 ? 'warning' : 'default'}
+        >
+          {needRestock.length}
+        </StatCard>
+      </section>
 
-      <main className="main">
-        <section className="hero">
-          <h1>Столы для дома и работы</h1>
-          <p>Доставка по городу бесплатно от 50 000 ₸</p>
-        </section>
-
-        <CategoryFilter
-          categories={categories}
-          active={category}
-          onChange={setCategory}
-        />
-
-        <div className="grid">
-          {visible.map((table) => (
-            <ProductCard
-              key={table.id}
-              table={table}
-              inCart={cart[table.id] ?? 0}
-              onAdd={addToCart}
+      <div className="dashboard">
+        <div className="dashboard__main">
+          <Panel
+            title="Остатки"
+            actions={
+              <button type="button" className="btn btn--ghost" onClick={resetFilters}>
+                Сбросить
+              </button>
+            }
+          >
+            <InventoryToolbar
+              search={search}
+              onSearchChange={setSearch}
+              status={status}
+              onStatusChange={setStatus}
+              sort={sort}
+              onSortChange={setSort}
             />
-          ))}
+            <CategoryFilter
+              categories={categories}
+              active={category}
+              onChange={setCategory}
+            />
+            <p className="muted small">
+              Показано {visible.length} из {products.length}
+            </p>
+            <InventoryTable products={visible} onAdjust={adjustStock} />
+          </Panel>
+
+          <Panel title="Стоимость по категориям">
+            <CategoryChart products={products} />
+          </Panel>
         </div>
-      </main>
-    </>
+
+        <aside className="dashboard__side">
+          <Panel title="Требуют пополнения">
+            <LowStockList products={needRestock} />
+          </Panel>
+
+          <Panel title="Новый товар">
+            <AddProductForm categories={productCategories} onAdd={addProduct} />
+          </Panel>
+
+          <Panel title="Журнал операций">
+            <ActivityLog movements={movements} />
+          </Panel>
+        </aside>
+      </div>
+    </Layout>
   )
 }
 
