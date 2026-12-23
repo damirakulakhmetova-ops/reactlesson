@@ -14,6 +14,9 @@ export type Product = {
 // То, что вводят в форме: id, артикул и цвет назначает сервер
 export type NewProduct = Omit<Product, 'id' | 'sku' | 'color'>
 
+// Сообщение, которое сервер рассылает по WebSocket после каждого изменения
+export type LiveMessage = { type: 'products'; products: Product[] }
+
 export type MovementType = 'in' | 'out' | 'new'
 
 export type Movement = {

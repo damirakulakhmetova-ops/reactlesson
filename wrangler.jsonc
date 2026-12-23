@@ -16,5 +16,10 @@
       "database_id": "bdd45ff6-086b-4607-a719-c5a487f0d23b",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "STOCK_HUB", "class_name": "StockHub" }]
+  },
+  // Миграции классов Durable Objects, не путать с миграциями D1
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StockHub"] }]
 }

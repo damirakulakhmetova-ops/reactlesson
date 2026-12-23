@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
 import { changeStock, createProduct, fetchProducts } from './api'
+import { connectLive } from './live'
 import { ActivityLog } from './components/ActivityLog'
 import { AddProductForm } from './components/AddProductForm'
 import { CategoryChart } from './components/CategoryChart'
@@ -26,7 +27,7 @@ import { formatMoney, formatNumber } from './utils/format'
 
 const ALL = 'Все'
 
-// Как часто забираем изменения, сделанные на других устройствах
+// Запасной вариант: как часто забираем изменения, пока нет связи по WebSocket
 const REFRESH_MS = 15_000
 
 // Ключ, под которым выбранная категория хранится в localStorage
@@ -87,20 +88,31 @@ function App() {
     )
   }, [applyResponse])
 
-  // Загружаем товары при открытии, при возврате на вкладку и раз в REFRESH_MS,
-  // пока вкладка видна
+  // Товары загружаем при открытии, при возврате на вкладку и после каждого подключения
+  // WebSocket (вдруг что-то пропустили без связи). Дальше изменения присылает сервер
   useEffect(() => {
     const refreshIfVisible = () => {
       if (document.visibilityState === 'visible') void refresh()
     }
     void refresh()
-    const timer = setInterval(refreshIfVisible, REFRESH_MS)
+    const live = connectLive({
+      onOpen: () => void refresh(),
+      onProducts: (fresh) => {
+        applyResponse(++lastRequest.current, () => fresh)
+        setLoaded(true)
+        setLoadError('')
+      },
+    })
+    const timer = setInterval(() => {
+      if (!live.isOpen()) refreshIfVisible()
+    }, REFRESH_MS)
     document.addEventListener('visibilitychange', refreshIfVisible)
     return () => {
+      live.close()
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refreshIfVisible)
     }
-  }, [refresh])
+  }, [refresh, applyResponse])
 
   // Сохраняем выбранную категорию отдельно — чтобы при обновлении страницы
   // остался открытым тот же фильтр

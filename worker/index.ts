@@ -1,4 +1,7 @@
-import type { NewProduct, Product } from '../src/data/products.ts'
+import type { NewProduct } from '../src/data/products.ts'
+import { readProducts } from './products.ts'
+
+export { StockHub } from './stockHub.ts'
 
 type StockRow = { product_id: number; qty: number }
 
@@ -17,19 +20,6 @@ async function readStock(db: D1Database): Promise<Record<string, number>> {
     .prepare('SELECT product_id, qty FROM stock ORDER BY product_id')
     .all<StockRow>()
   return Object.fromEntries(results.map((row) => [row.product_id, row.qty]))
-}
-
-// Все товары вместе с текущими остатками
-async function readProducts(db: D1Database): Promise<Product[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT p.id, printf('ST-%03d', p.id) AS sku, p.name, p.category, p.material,
-              p.price, s.qty AS stock, p.min_stock AS minStock, p.location, p.color
-       FROM products p JOIN stock s ON s.product_id = p.id
-       ORDER BY p.id`,
-    )
-    .all<Product>()
-  return results
 }
 
 // Тело запроса как объект; null, если это не JSON-объект
@@ -134,19 +124,42 @@ async function createProduct(request: Request, db: D1Database): Promise<Response
   return json(await readProducts(db), 201)
 }
 
+// Единственный на весь склад Durable Object
+const getHub = (env: Env) => env.STOCK_HUB.getByName('main')
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url)
     const { method } = request
 
+    // После удачного изменения сообщаем всем открытым страницам. Ответ этого не ждёт,
+    // а сбой рассылки не отменяет уже сохранённое изменение
+    const announce = (response: Response) => {
+      if (response.ok) {
+        ctx.waitUntil(
+          getHub(env)
+            .publish()
+            .catch((error: unknown) => console.error('Рассылка не удалась', error)),
+        )
+      }
+      return response
+    }
+
+    if (pathname === '/api/live') {
+      if (method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+        return json({ error: 'Нужно подключение по WebSocket' }, 426, { Upgrade: 'websocket' })
+      }
+      return getHub(env).fetch(request)
+    }
+
     if (pathname === '/api/stock') {
       if (method === 'GET') return json(await readStock(env.DB))
-      if (method === 'POST') return changeStock(request, env.DB)
+      if (method === 'POST') return announce(await changeStock(request, env.DB))
       return json({ error: 'Метод не поддерживается' }, 405, { Allow: 'GET, POST' })
     }
     if (pathname === '/api/products') {
       if (method === 'GET') return json(await readProducts(env.DB))
-      if (method === 'POST') return createProduct(request, env.DB)
+      if (method === 'POST') return announce(await createProduct(request, env.DB))
       return json({ error: 'Метод не поддерживается' }, 405, { Allow: 'GET, POST' })
     }
     if (pathname.startsWith('/api/')) return fail('Не найдено', 404)
