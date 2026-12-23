@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
+import { changeStock, createProduct, fetchProducts } from './api'
 import { ActivityLog } from './components/ActivityLog'
-import { AddProductForm, type NewProduct } from './components/AddProductForm'
+import { AddProductForm } from './components/AddProductForm'
 import { CategoryChart } from './components/CategoryChart'
 import { CategoryFilter } from './components/CategoryFilter'
 import {
@@ -17,16 +18,18 @@ import { StatCard } from './components/StatCard'
 import {
   getStatus,
   initialMovements,
-  initialProducts,
   type Movement,
+  type NewProduct,
   type Product,
 } from './data/products'
 import { formatMoney, formatNumber } from './utils/format'
 
 const ALL = 'Все'
 
-// Ключи, под которыми остатки и выбранная категория хранятся в localStorage
-const PRODUCTS_KEY = 'sklad-products'
+// Как часто забираем изменения, сделанные на других устройствах
+const REFRESH_MS = 15_000
+
+// Ключ, под которым выбранная категория хранится в localStorage
 const CATEGORY_KEY = 'sklad-category'
 
 const sorters: Record<SortKey, (a: Product, b: Product) => number> = {
@@ -36,43 +39,20 @@ const sorters: Record<SortKey, (a: Product, b: Product) => number> = {
   'value-desc': (a, b) => b.price * b.stock - a.price * a.stock,
 }
 
-// Проверяем, что объект из localStorage действительно похож на Product —
-// если формат неожиданный (старая версия, чужие данные, обрезанный JSON), не используем его
-function isValidProduct(p: unknown): p is Product {
-  if (typeof p !== 'object' || p === null) return false
-  const r = p as Record<string, unknown>
-  return (
-    typeof r.id === 'number' &&
-    typeof r.name === 'string' &&
-    typeof r.category === 'string' &&
-    typeof r.price === 'number' &&
-    typeof r.stock === 'number' &&
-    typeof r.minStock === 'number'
-  )
-}
-
-// Читаем остатки при старте: если в localStorage ничего нет, запись испорчена
-// (не JSON, не массив, элементы не похожи на Product) — берём initialProducts
-function loadProducts(): Product[] {
-  const raw = localStorage.getItem(PRODUCTS_KEY)
-  if (!raw) return initialProducts
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed) || !parsed.every(isValidProduct)) return initialProducts
-    return parsed
-  } catch {
-    return initialProducts
-  }
-}
-
 // Читаем выбранную категорию при старте, по умолчанию — «Все»
 function loadCategory(): string {
   return localStorage.getItem(CATEGORY_KEY) ?? ALL
 }
 
 function App() {
-  // Данные склада — читаем из localStorage один раз при первом рендере
-  const [products, setProducts] = useState<Product[]>(loadProducts)
+  // Данные склада приходят из общей базы через API
+  const [products, setProducts] = useState<Product[]>([])
+  const [loaded, setLoaded] = useState(false)
+  // Ошибка загрузки исчезает при следующем удачном обновлении,
+  // ошибка действия — когда её закроют или следующее действие пройдёт
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const error = actionError || loadError
   const [movements, setMovements] = useState<Movement[]>(initialMovements)
 
   // Состояние контролируемых фильтров
@@ -81,11 +61,46 @@ function App() {
   const [status, setStatus] = useState<StatusFilter>('all')
   const [sort, setSort] = useState<SortKey>('name')
 
-  // Сохраняем остатки при каждом изменении products (нажатии + / − или добавлении товара)
+  // Ответы могут прийти не по порядку: номер запроса не даёт старому ответу
+  // затереть более новый
+  const lastRequest = useRef(0)
+  const lastApplied = useRef(0)
+
+  const applyResponse = useCallback(
+    (request: number, update: (prev: Product[]) => Product[]) => {
+      if (request < lastApplied.current) return
+      lastApplied.current = request
+      setProducts(update)
+    },
+    [],
+  )
+
+  const refresh = useCallback(() => {
+    const request = ++lastRequest.current
+    return fetchProducts().then(
+      (fresh) => {
+        applyResponse(request, () => fresh)
+        setLoaded(true)
+        setLoadError('')
+      },
+      (e: Error) => setLoadError(e.message),
+    )
+  }, [applyResponse])
+
+  // Загружаем товары при открытии, при возврате на вкладку и раз в REFRESH_MS,
+  // пока вкладка видна
   useEffect(() => {
-    localStorage.setItem(PRODUCTS_KEY, JSON.stringify(products))
-    console.log('сохраняю остатки')
-  }, [products])
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') void refresh()
+    }
+    void refresh()
+    const timer = setInterval(refreshIfVisible, REFRESH_MS)
+    document.addEventListener('visibilitychange', refreshIfVisible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
+    }
+  }, [refresh])
 
   // Сохраняем выбранную категорию отдельно — чтобы при обновлении страницы
   // остался открытым тот же фильтр
@@ -126,30 +141,35 @@ function App() {
       ...prev,
     ])
 
-  const adjustStock = (id: number, delta: number) => {
+  const adjustStock = async (id: number, delta: number) => {
     const product = products.find((p) => p.id === id)
-    if (!product || product.stock + delta < 0) return
+    if (!product) return
 
-    setProducts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, stock: p.stock + delta } : p)),
-    )
-    logMovement({
-      productName: product.name,
-      type: delta > 0 ? 'in' : 'out',
-      qty: Math.abs(delta),
-    })
+    const request = ++lastRequest.current
+    try {
+      const stock = await changeStock(id, delta)
+      applyResponse(request, (prev) =>
+        prev.map((p) => ({ ...p, stock: stock[p.id] ?? p.stock })),
+      )
+      setActionError('')
+      logMovement({
+        productName: product.name,
+        type: delta > 0 ? 'in' : 'out',
+        qty: Math.abs(delta),
+      })
+    } catch (e) {
+      // Скорее всего остаток изменили с другого устройства — показываем свежие данные
+      await refresh()
+      setActionError(`${product.name}: ${(e as Error).message}`)
+    }
   }
 
-  const addProduct = (draft: NewProduct) => {
-    const id = Math.max(0, ...products.map((p) => p.id)) + 1
-    const product: Product = {
-      ...draft,
-      id,
-      sku: `ST-${String(id).padStart(3, '0')}`,
-      color: '#b5652b',
-    }
-    setProducts((prev) => [...prev, product])
-    logMovement({ productName: product.name, type: 'new', qty: product.stock })
+  // Ошибку не перехватываем: её покажет сама форма
+  const addProduct = async (draft: NewProduct) => {
+    const request = ++lastRequest.current
+    const saved = await createProduct(draft)
+    applyResponse(request, () => saved)
+    logMovement({ productName: draft.name, type: 'new', qty: draft.stock })
   }
 
   const resetFilters = () => {
@@ -159,8 +179,41 @@ function App() {
     setSort('name')
   }
 
+  if (!loaded) {
+    return (
+      <Layout>
+        {error ? (
+          <div className="empty" role="alert">
+            <p>Не удалось загрузить склад. {error}</p>
+            <button type="button" className="btn btn--primary" onClick={refresh}>
+              Повторить
+            </button>
+          </div>
+        ) : (
+          <p className="empty">Загружаю склад…</p>
+        )}
+      </Layout>
+    )
+  }
+
   return (
     <Layout>
+      {error && (
+        <div className="notice" role="alert">
+          <span>{error}</span>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              setActionError('')
+              setLoadError('')
+            }}
+          >
+            Закрыть
+          </button>
+        </div>
+      )}
+
       <section className="stats">
         <StatCard label="Позиций" hint="артикулов на складе">
           {products.length}

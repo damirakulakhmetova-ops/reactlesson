@@ -1,19 +1,11 @@
 import { useState, type FormEvent } from 'react'
+import type { NewProduct } from '../data/products'
 import { Field } from './Field'
-
-export type NewProduct = {
-  name: string
-  category: string
-  material: string
-  price: number
-  stock: number
-  minStock: number
-  location: string
-}
 
 type Props = {
   categories: string[]
-  onAdd: (product: NewProduct) => void
+  // Промис завершается ошибкой, если сервер не сохранил товар
+  onAdd: (product: NewProduct) => Promise<void>
 }
 
 type FormState = Record<keyof NewProduct, string>
@@ -44,6 +36,8 @@ const validate = (f: FormState) => {
 export function AddProductForm({ categories, onAdd }: Props) {
   const [form, setForm] = useState<FormState>(() => emptyForm(categories[0]))
   const [submitted, setSubmitted] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   const errors = validate(form)
   const shownErrors = submitted ? errors : {}
@@ -53,12 +47,12 @@ export function AddProductForm({ categories, onAdd }: Props) {
     (e: { target: { value: string } }) =>
       setForm((prev) => ({ ...prev, [key]: e.target.value }))
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setSubmitted(true)
-    if (Object.keys(errors).length > 0) return
+    if (saving || Object.keys(errors).length > 0) return
 
-    onAdd({
+    const draft: NewProduct = {
       name: form.name.trim(),
       category: form.category,
       material: form.material.trim() || '—',
@@ -66,9 +60,20 @@ export function AddProductForm({ categories, onAdd }: Props) {
       stock: Number(form.stock),
       minStock: Number(form.minStock),
       location: form.location.trim().toUpperCase(),
-    })
-    setForm(emptyForm(form.category))
-    setSubmitted(false)
+    }
+
+    setSaving(true)
+    setSaveError('')
+    try {
+      await onAdd(draft)
+      // Очищаем форму только после сохранения, чтобы при ошибке не вводить всё заново
+      setForm(emptyForm(form.category))
+      setSubmitted(false)
+    } catch (error) {
+      setSaveError((error as Error).message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -108,8 +113,14 @@ export function AddProductForm({ categories, onAdd }: Props) {
         </Field>
       </div>
 
-      <button type="submit" className="btn btn--primary">
-        Добавить на склад
+      {saveError && (
+        <p className="form__error" role="alert">
+          {saveError}
+        </p>
+      )}
+
+      <button type="submit" className="btn btn--primary" disabled={saving}>
+        {saving ? 'Сохраняю…' : 'Добавить на склад'}
       </button>
     </form>
   )

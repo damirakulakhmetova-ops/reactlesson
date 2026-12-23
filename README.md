@@ -8,8 +8,12 @@
 
 ```bash
 npm install
+npx wrangler d1 migrations apply DB --local
 npm run dev
 ```
+
+Вторая команда создаёт локальную базу с начальными товарами. `npm run dev` работает
+с локальной базой и не меняет данные в Cloudflare.
 
 ## Что сделано по ДЗ
 
@@ -31,7 +35,7 @@ npm run dev
 ## Дерево компонентов
 
 ```
-App                              состояние: products, movements, search, category, status, sort
+App                              состояние: products, loaded, ошибки, movements, search, category, status, sort
 └── Layout                       (children)
     ├── Header
     │   └── ThemeToggle          состояние: theme
@@ -61,7 +65,8 @@ App                              состояние: products, movements, search
 
 ### Поток данных
 
-- Данные (`products`, `movements`) живут в `App` и спускаются вниз через props.
+- `products` приходят из общей базы через API (`src/api.ts`), `movements` живут только
+  в памяти страницы. Оба хранятся в состоянии `App` и спускаются вниз через props.
 - Изменения поднимаются вверх через колбэки: `onAdjust(id, delta)` из `InventoryRow`,
   `onAdd(product)` из `AddProductForm`, `onSearchChange` / `onStatusChange` /
   `onSortChange` из `InventoryToolbar`, `onChange` из `CategoryFilter`.
@@ -74,7 +79,8 @@ App                              состояние: products, movements, search
 src/
 ├── App.tsx               корневой компонент, состояние и обработчики
 ├── App.css               стили (mobile first, светлая/тёмная тема)
-├── data/products.ts      типы, начальные данные, getStatus()
+├── api.ts                запросы к API склада
+├── data/products.ts      типы, начальный журнал, getStatus()
 ├── utils/format.ts       форматирование денег, чисел, дат
 └── components/
     ├── Layout.tsx  Header.tsx  ThemeToggle.tsx
@@ -83,7 +89,26 @@ src/
     ├── InventoryTable.tsx  InventoryRow.tsx
     ├── AddProductForm.tsx  LowStockList.tsx
     └── CategoryChart.tsx  ActivityLog.tsx
+worker/index.ts           API склада (Cloudflare Worker)
+migrations/               таблицы stock и products, начальные товары
 ```
+
+## Общая база (Cloudflare D1)
+
+Товары и остатки хранятся в базе D1 (`DB` в `wrangler.jsonc`), общей для всех устройств.
+
+| Запрос | Что делает |
+| --- | --- |
+| `GET /api/products` | все товары с остатками |
+| `POST /api/products` | добавляет товар и его остаток, возвращает все товары |
+| `GET /api/stock` | остатки в виде `{ "id товара": число }` |
+| `POST /api/stock` | принимает `id` и `delta` (любое целое число, кроме 0), возвращает все остатки |
+
+- Остаток меняется прямо в SQL, поэтому одновременные нажатия с разных устройств не теряются.
+- Если отгрузить больше, чем есть, остаток не меняется, а API отвечает ошибкой 409.
+- Страница забирает чужие изменения раз в 15 секунд и при возврате на вкладку.
+- Журнал операций пока не общий и сбрасывается при обновлении страницы.
+- Входа в API нет: менять данные может любой, кто знает адрес.
 
 ## useState (обсуждение с Claude)
 
@@ -104,6 +129,9 @@ src/
 Счётчик «Нужно пополнить» — это `StatCard`, считающий `needRestock` (товары со статусом `low` или `out`, см. `getStatus` в `src/data/products.ts`) при каждом рендере из текущего `products`, так что число сразу меняется при любом +/− и не сбрасывается.
 
 ## ДЗ 21.12: useEffect и localStorage
+
+> Раздел описывает версию до перехода на общую базу. Сейчас в `localStorage` хранится
+> только выбранная категория, а остатки приходят из D1.
 
 **Остатки и категория сохраняются после обновления страницы.** В `App` два `useEffect`: один пишет `products` в `localStorage` при каждом изменении (ключ `sklad-products`), второй — выбранную категорию (`sklad-category`). При загрузке `useState` читает эти ключи сразу (`loadProducts`, `loadCategory`), а не после первого рендера.
 

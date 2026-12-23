@@ -1,8 +1,20 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "reactlesson",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
-    "not_found_handling": "single-page-application"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Запросы к API всегда идут в Worker, а не получают index.html
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "reactlesson-db",
+      "database_id": "bdd45ff6-086b-4607-a719-c5a487f0d23b",
+      "migrations_dir": "migrations"
+    }
+  ]
 }
