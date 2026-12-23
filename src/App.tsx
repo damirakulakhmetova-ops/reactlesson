@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import { ActivityLog } from './components/ActivityLog'
 import { AddProductForm, type NewProduct } from './components/AddProductForm'
@@ -25,6 +25,10 @@ import { formatMoney, formatNumber } from './utils/format'
 
 const ALL = 'Все'
 
+// Ключи, под которыми остатки и выбранная категория хранятся в localStorage
+const PRODUCTS_KEY = 'sklad-products'
+const CATEGORY_KEY = 'sklad-category'
+
 const sorters: Record<SortKey, (a: Product, b: Product) => number> = {
   name: (a, b) => a.name.localeCompare(b.name, 'ru'),
   'stock-asc': (a, b) => a.stock - b.stock,
@@ -32,16 +36,62 @@ const sorters: Record<SortKey, (a: Product, b: Product) => number> = {
   'value-desc': (a, b) => b.price * b.stock - a.price * a.stock,
 }
 
+// Проверяем, что объект из localStorage действительно похож на Product —
+// если формат неожиданный (старая версия, чужие данные, обрезанный JSON), не используем его
+function isValidProduct(p: unknown): p is Product {
+  if (typeof p !== 'object' || p === null) return false
+  const r = p as Record<string, unknown>
+  return (
+    typeof r.id === 'number' &&
+    typeof r.name === 'string' &&
+    typeof r.category === 'string' &&
+    typeof r.price === 'number' &&
+    typeof r.stock === 'number' &&
+    typeof r.minStock === 'number'
+  )
+}
+
+// Читаем остатки при старте: если в localStorage ничего нет, запись испорчена
+// (не JSON, не массив, элементы не похожи на Product) — берём initialProducts
+function loadProducts(): Product[] {
+  const raw = localStorage.getItem(PRODUCTS_KEY)
+  if (!raw) return initialProducts
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed) || !parsed.every(isValidProduct)) return initialProducts
+    return parsed
+  } catch {
+    return initialProducts
+  }
+}
+
+// Читаем выбранную категорию при старте, по умолчанию — «Все»
+function loadCategory(): string {
+  return localStorage.getItem(CATEGORY_KEY) ?? ALL
+}
+
 function App() {
-  // Данные склада
-  const [products, setProducts] = useState<Product[]>(initialProducts)
+  // Данные склада — читаем из localStorage один раз при первом рендере
+  const [products, setProducts] = useState<Product[]>(loadProducts)
   const [movements, setMovements] = useState<Movement[]>(initialMovements)
 
   // Состояние контролируемых фильтров
   const [search, setSearch] = useState('')
-  const [category, setCategory] = useState(ALL)
+  const [category, setCategory] = useState(loadCategory)
   const [status, setStatus] = useState<StatusFilter>('all')
   const [sort, setSort] = useState<SortKey>('name')
+
+  // Сохраняем остатки при каждом изменении products (нажатии + / − или добавлении товара)
+  useEffect(() => {
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify(products))
+    console.log('сохраняю остатки')
+  }, [products])
+
+  // Сохраняем выбранную категорию отдельно — чтобы при обновлении страницы
+  // остался открытым тот же фильтр
+  useEffect(() => {
+    localStorage.setItem(CATEGORY_KEY, category)
+  }, [category])
 
   const productCategories = [...new Set(products.map((p) => p.category))]
   const categories = [ALL, ...productCategories]
@@ -58,6 +108,8 @@ function App() {
     )
     .sort(sorters[sort])
 
+  // «Всего на складе»: пересчитывается из текущих product.stock при каждом рендере,
+  // поэтому сразу меняется от кнопок + и − — отдельного эффекта для этого не нужно
   const totalUnits = products.reduce((sum, p) => sum + p.stock, 0)
   const totalValue = products.reduce((sum, p) => sum + p.price * p.stock, 0)
   const needRestock = products
