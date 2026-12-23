@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="320" height="320" role="img">
+<title>Журнальный стол «Луна»</title>
+<rect width="160" height="160" fill="#e2eef3"/>
+<ellipse cx="80" cy="126" rx="48" ry="7" fill="#000" opacity=".1"/>
+<path d="M80 80v42M46 80l-10 44M114 80l10 44" stroke="#5b7480" stroke-width="5" stroke-linecap="round"/>
+<ellipse cx="80" cy="82" rx="60" ry="19" fill="#6fa3b8"/>
+<ellipse cx="80" cy="77" rx="60" ry="19" fill="#b4dbe8"/>
+<path d="M44 80l26-16h14L56 86zM76 88l30-20h7L86 89z" fill="#fff" opacity=".6"/>
+</svg>

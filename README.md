@@ -9,10 +9,12 @@
 ```bash
 npm install
 npx wrangler d1 migrations apply DB --local
+npm run images:local
 npm run dev
 ```
 
-Вторая команда создаёт локальную базу с начальными товарами. `npm run dev` работает
+Вторая команда создаёт локальную базу с начальными товарами, третья загружает картинки
+в локальное хранилище. `npm run dev` работает
 с локальной базой и не меняет данные в Cloudflare.
 
 ## Что сделано по ДЗ
@@ -93,6 +95,8 @@ src/
 worker/index.ts           API склада (Cloudflare Worker)
 worker/products.ts        чтение товаров из базы
 worker/stockHub.ts        Durable Object: рассылка по WebSocket
+images/                   исходники картинок товаров
+scripts/upload-images.mjs загрузка картинок в KV
 migrations/               таблицы stock и products, начальные товары
 ```
 
@@ -104,6 +108,7 @@ migrations/               таблицы stock и products, начальные �
 | --- | --- |
 | `GET /api/products` | все товары с остатками |
 | `POST /api/products` | добавляет товар и его остаток, возвращает все товары |
+| `GET /api/images/<id>` | картинка товара из KV |
 | `GET /api/live` | подключение по WebSocket, сервер присылает `{ type: 'products', products }` |
 | `GET /api/stock` | остатки в виде `{ "id товара": число }` |
 | `POST /api/stock` | принимает `id` и `delta` (любое целое число, кроме 0), возвращает все остатки |
@@ -117,6 +122,20 @@ migrations/               таблицы stock и products, начальные �
   запрашивает данные раз в 15 секунд.
 - Журнал операций пока не общий и сбрасывается при обновлении страницы.
 - Входа в API нет: менять данные может любой, кто знает адрес.
+
+## Картинки товаров (Cloudflare KV)
+
+Картинки лежат в хранилище KV (`IMAGES` в `wrangler.jsonc`) под ключами `product:<id>`,
+исходники — в папке `images/`, имя файла равно id товара. Чтобы заменить картинку или добавить
+новую, положите файл (svg, png, jpg или webp) в `images/` и загрузите:
+
+```bash
+npm run images:local    # для разработки
+npm run images:remote   # для сайта
+```
+
+Для одного товара держите один файл. Браузер помнит картинку до часа, поэтому замена видна
+не сразу. Если картинки нет, вместо неё показывается цветной квадрат.
 
 ## useState (обсуждение с Claude)
 

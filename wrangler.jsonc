@@ -17,6 +17,7 @@
       "migrations_dir": "migrations"
     }
   ],
+  "kv_namespaces": [{ "binding": "IMAGES", "id": "fd714cd7987f4a3b94f506d3c4335663" }],
   "durable_objects": {
     "bindings": [{ "name": "STOCK_HUB", "class_name": "StockHub" }]
   },

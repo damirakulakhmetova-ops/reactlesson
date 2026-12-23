@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="320" height="320" role="img">
+<title>Стол с регулировкой высоты «Актив»</title>
+<rect width="160" height="160" fill="#e6eee1"/>
+<ellipse cx="80" cy="131" rx="60" ry="7" fill="#000" opacity=".1"/>
+<path d="M38 66h10v36H38zM112 66h10v36h-10z" fill="#aab2b6"/><path d="M35 92h16v34H35zM109 92h16v34h-16z" fill="#747d82"/>
+<path d="M24 124h38v6H24zM98 124h38v6H98z" fill="#565e62"/>
+<path d="M30 44h100l14 14H16z" fill="#d8c487"/><path d="M50 44l-8 14M80 44v14M110 44l8 14" stroke="#bda665" stroke-width="1.5"/>
+<path d="M16 58h128v8H16z" fill="#b89f5c"/>
+<path d="M80 78v36M71 87l9-10 9 10M71 105l9 10 9-10" stroke="#5f8250" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

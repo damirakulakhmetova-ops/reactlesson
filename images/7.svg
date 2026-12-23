@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="320" height="320" role="img">
+<title>Журнальный стол «Куб»</title>
+<rect width="160" height="160" fill="#dfe3e8"/>
+<ellipse cx="80" cy="128" rx="54" ry="7" fill="#000" opacity=".1"/>
+<path d="M36 58l44-18 44 18-44 18z" fill="#fff"/>
+<path d="M36 58l44 18v52l-44-18z" fill="#e9e5de"/><path d="M124 58L80 76v52l44-18z" fill="#c8c2b8"/>
+<path d="M45 73l26 11v29l-26-11z" fill="#8f887d"/><path d="M45 102l26 11v-6L45 96z" fill="#b5663a"/>
+</svg>

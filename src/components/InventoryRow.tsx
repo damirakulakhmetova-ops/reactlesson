@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { getStatus, type Product } from '../data/products'
 import { formatMoney } from '../utils/format'
+import { ProductImage } from './ProductImage'
 import { StockBadge } from './StockBadge'
 
 type Props = {
@@ -18,7 +19,7 @@ export function InventoryRow({ product, onAdjust }: Props) {
     <tr>
       <td data-label="Товар">
         <div className="product">
-          <span className="product__swatch" style={{ background: product.color }} />
+          <ProductImage product={product} />
           <div>
             <p className="product__name">{product.name}</p>
             <p className="product__meta">

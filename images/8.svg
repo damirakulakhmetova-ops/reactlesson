@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="320" height="320" role="img">
+<title>Раскладной стол «Пикник»</title>
+<rect width="160" height="160" fill="#e3eae6"/>
+<ellipse cx="80" cy="130" rx="58" ry="7" fill="#000" opacity=".1"/>
+<path d="M34 80l84 48M126 80l-84 48" stroke="#8b959d" stroke-width="6" stroke-linecap="round"/>
+<circle cx="80" cy="106" r="5" fill="#59636b"/>
+<path d="M34 58h92l18 16H16z" fill="#d5dce1"/><path d="M80 58v16" stroke="#8b959d" stroke-width="2"/>
+<path d="M16 74h128v7H16z" fill="#98a3ab"/>
+<path d="M40 44h16v20q-8 4-16 0z" fill="#c9533f"/><path d="M56 49q9 0 9 6t-9 6" stroke="#c9533f" stroke-width="3" fill="none"/>
+</svg>

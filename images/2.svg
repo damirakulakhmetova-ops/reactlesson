@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="320" height="320" role="img">
+<title>Письменный стол «Лофт»</title>
+<rect width="160" height="160" fill="#e6e4e1"/>
+<ellipse cx="80" cy="130" rx="60" ry="7" fill="#000" opacity=".1"/>
+<path d="M24 78h112M28 78v50M132 78v50M28 118h104" stroke="#2f2f31" stroke-width="6" fill="none" stroke-linecap="square"/>
+<path d="M34 114l92-32" stroke="#4a4a4d" stroke-width="3"/>
+<path d="M32 58h96l16 14H16z" fill="#8a6f5a"/><path d="M16 72h128v7H16z" fill="#6b5444"/>
+<path d="M62 38h36v22H62z" fill="#3d4148"/><path d="M65 41h30v16H65z" fill="#9fb8c8"/><path d="M58 60h44l4 4H54z" fill="#565b63"/>
+</svg>

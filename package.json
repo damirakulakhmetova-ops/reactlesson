@@ -9,6 +9,8 @@
     "lint": "oxlint",
     "preview": "npm run build && vite preview",
     "deploy": "npm run build && wrangler deploy",
+    "images:local": "node scripts/upload-images.mjs --local",
+    "images:remote": "node scripts/upload-images.mjs --remote",
     "cf-typegen": "wrangler types"
   },
   "dependencies": {

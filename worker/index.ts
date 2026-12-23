@@ -124,6 +124,25 @@ async function createProduct(request: Request, db: D1Database): Promise<Response
   return json(await readProducts(db), 201)
 }
 
+// Картинка товара из KV: ключ product:<id>, тип файла лежит в метаданных
+async function readImage(id: string, images: KVNamespace): Promise<Response> {
+  const { value, metadata } = await images.getWithMetadata<{ contentType?: string }>(
+    `product:${id}`,
+    'stream',
+  )
+  if (!value) return fail('Картинки нет', 404)
+
+  return new Response(value, {
+    headers: {
+      'Content-Type': metadata?.contentType ?? 'application/octet-stream',
+      'Cache-Control': 'public, max-age=3600',
+      // SVG может содержать скрипты: запрещаем их, если файл откроют отдельно
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      'X-Content-Type-Options': 'nosniff',
+    },
+  })
+}
+
 // Единственный на весь склад Durable Object
 const getHub = (env: Env) => env.STOCK_HUB.getByName('main')
 
@@ -161,6 +180,11 @@ export default {
       if (method === 'GET') return json(await readProducts(env.DB))
       if (method === 'POST') return announce(await createProduct(request, env.DB))
       return json({ error: 'Метод не поддерживается' }, 405, { Allow: 'GET, POST' })
+    }
+    const imageId = pathname.match(/^\/api\/images\/(\d{1,15})$/)?.[1]
+    if (imageId) {
+      if (method === 'GET') return readImage(imageId, env.IMAGES)
+      return json({ error: 'Метод не поддерживается' }, 405, { Allow: 'GET' })
     }
     if (pathname.startsWith('/api/')) return fail('Не найдено', 404)
 
