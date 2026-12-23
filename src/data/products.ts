@@ -9,10 +9,12 @@ export type Product = {
   minStock: number
   location: string
   color: string
+  // 0 — картинки нет, дальше номер растёт с каждой новой картинкой
+  imageVersion: number
 }
 
-// То, что вводят в форме: id, артикул и цвет назначает сервер
-export type NewProduct = Omit<Product, 'id' | 'sku' | 'color'>
+// То, что вводят в форме: id и артикул назначает сервер, картинка появляется позже
+export type NewProduct = Omit<Product, 'id' | 'sku' | 'imageVersion'>
 
 // Сообщение, которое сервер рассылает по WebSocket после каждого изменения
 export type LiveMessage = { type: 'products'; products: Product[] }

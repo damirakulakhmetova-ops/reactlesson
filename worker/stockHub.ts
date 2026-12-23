@@ -2,11 +2,18 @@ import { DurableObject } from 'cloudflare:workers'
 import type { LiveMessage } from '../src/data/products.ts'
 import { readProducts } from './products.ts'
 
+// Сколько картинок можно нарисовать за сутки (по UTC). Входа на сайте нет, и лимит
+// не даёт постороннему израсходовать весь бесплатный объём Workers AI
+const DAILY_IMAGES = 50
+// Если рисование оборвалось без ответа, через это время можно попробовать снова
+const DRAWING_TIMEOUT_MS = 60_000
+
 // Один на весь склад: держит WebSocket-соединения открытых страниц и рассылает им
 // свежие товары. Сами данные хранятся в D1, здесь их нет
 export class StockHub extends DurableObject<Env> {
   private dirty = false
   private sending: Promise<void> | null = null
+  private drawing = new Map<number, number>()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -51,6 +58,26 @@ export class StockHub extends DurableObject<Env> {
         }
       }
     }
+  }
+
+  // Разрешение нарисовать картинку. Объект один, поэтому два устройства не начнут рисовать
+  // один товар одновременно и не превысят общий лимит
+  startDrawing(id: number): 'ok' | 'busy' | 'limit' {
+    const now = Date.now()
+    if (now - (this.drawing.get(id) ?? 0) < DRAWING_TIMEOUT_MS) return 'busy'
+
+    const day = new Date(now).toISOString().slice(0, 10)
+    const saved = this.ctx.storage.kv.get<{ day: string; count: number }>('images')
+    const count = saved?.day === day ? saved.count : 0
+    if (count >= DAILY_IMAGES) return 'limit'
+
+    this.ctx.storage.kv.put('images', { day, count: count + 1 })
+    this.drawing.set(id, now)
+    return 'ok'
+  }
+
+  finishDrawing(id: number): void {
+    this.drawing.delete(id)
   }
 
   // Страницы меняют данные только через API, поэтому их сообщения не обрабатываем

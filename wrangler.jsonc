@@ -18,6 +18,8 @@
     }
   ],
   "kv_namespaces": [{ "binding": "IMAGES", "id": "fd714cd7987f4a3b94f506d3c4335663" }],
+  // Workers AI работает только в Cloudflare, поэтому и при разработке запросы идут туда
+  "ai": { "binding": "AI", "remote": true },
   "durable_objects": {
     "bindings": [{ "name": "STOCK_HUB", "class_name": "StockHub" }]
   },

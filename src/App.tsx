@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
-import { changeStock, createProduct, fetchProducts } from './api'
+import { changeStock, createProduct, drawImage, fetchProducts } from './api'
 import { connectLive } from './live'
 import { ActivityLog } from './components/ActivityLog'
 import { AddProductForm } from './components/AddProductForm'
@@ -55,6 +55,9 @@ function App() {
   const [actionError, setActionError] = useState('')
   const error = actionError || loadError
   const [movements, setMovements] = useState<Movement[]>(initialMovements)
+
+  // Товары, для которых эта страница сейчас рисует картинку
+  const [drawing, setDrawing] = useState<ReadonlySet<number>>(new Set())
 
   // Состояние контролируемых фильтров
   const [search, setSearch] = useState('')
@@ -176,12 +179,31 @@ function App() {
     }
   }
 
+  // Картинку рисует Workers AI на сервере, это занимает несколько секунд
+  const drawProductImage = async (id: number) => {
+    setDrawing((prev) => new Set(prev).add(id))
+    try {
+      const fresh = await drawImage(id)
+      // Номер берём после ответа: рисование долгое, а данные сервер прочитал в самом конце
+      applyResponse(++lastRequest.current, () => fresh)
+      setActionError('')
+    } catch (e) {
+      setActionError(`Картинка: ${(e as Error).message}`)
+    } finally {
+      setDrawing((prev) => new Set([...prev].filter((other) => other !== id)))
+    }
+  }
+
   // Ошибку не перехватываем: её покажет сама форма
   const addProduct = async (draft: NewProduct) => {
     const request = ++lastRequest.current
     const saved = await createProduct(draft)
     applyResponse(request, () => saved)
     logMovement({ productName: draft.name, type: 'new', qty: draft.stock })
+
+    // Товар уже сохранён, картинку рисуем следом и форму не задерживаем
+    const added = saved.findLast((p) => p.name === draft.name && p.imageVersion === 0)
+    if (added) void drawProductImage(added.id)
   }
 
   const resetFilters = () => {
@@ -278,7 +300,12 @@ function App() {
             <p className="muted small">
               Показано {visible.length} из {products.length}
             </p>
-            <InventoryTable products={visible} onAdjust={adjustStock} />
+            <InventoryTable
+              products={visible}
+              onAdjust={adjustStock}
+              drawing={drawing}
+              onDraw={drawProductImage}
+            />
           </Panel>
 
           <Panel title="Стоимость по категориям">

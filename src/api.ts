@@ -31,5 +31,7 @@ export const fetchProducts = () => request<Product[]>('/api/products')
 export const createProduct = (product: NewProduct) =>
   request<Product[]>('/api/products', product)
 
+export const drawImage = (id: number) => request<Product[]>(`/api/images/${id}`, {})
+
 export const changeStock = (id: number, delta: number) =>
   request<Record<string, number>>('/api/stock', { id, delta })

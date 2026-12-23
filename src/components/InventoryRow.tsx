@@ -7,9 +7,11 @@ import { StockBadge } from './StockBadge'
 type Props = {
   product: Product
   onAdjust: (id: number, delta: number) => void
+  drawing: boolean
+  onDraw: (id: number) => void
 }
 
-export function InventoryRow({ product, onAdjust }: Props) {
+export function InventoryRow({ product, onAdjust, drawing, onDraw }: Props) {
   // Контролируемое поле количества: своё состояние у каждой строки.
   const [qty, setQty] = useState('1')
   const amount = Number(qty)
@@ -19,7 +21,13 @@ export function InventoryRow({ product, onAdjust }: Props) {
     <tr>
       <td data-label="Товар">
         <div className="product">
-          <ProductImage product={product} />
+          {/* key: новая картинка — новый компонент, прошлая ошибка загрузки забывается */}
+          <ProductImage
+            key={product.imageVersion}
+            product={product}
+            drawing={drawing}
+            onDraw={onDraw}
+          />
           <div>
             <p className="product__name">{product.name}</p>
             <p className="product__meta">

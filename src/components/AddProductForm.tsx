@@ -8,6 +8,8 @@ type Props = {
   onAdd: (product: NewProduct) => Promise<void>
 }
 
+const DEFAULT_COLOR = '#b5652b'
+
 type FormState = Record<keyof NewProduct, string>
 
 const emptyForm = (category: string): FormState => ({
@@ -18,6 +20,7 @@ const emptyForm = (category: string): FormState => ({
   stock: '',
   minStock: '',
   location: '',
+  color: DEFAULT_COLOR,
 })
 
 const validate = (f: FormState) => {
@@ -60,6 +63,7 @@ export function AddProductForm({ categories, onAdd }: Props) {
       stock: Number(form.stock),
       minStock: Number(form.minStock),
       location: form.location.trim().toUpperCase(),
+      color: form.color,
     }
 
     setSaving(true)
@@ -112,6 +116,15 @@ export function AddProductForm({ categories, onAdd }: Props) {
           <input className="input" type="number" min={0} value={form.minStock} onChange={update('minStock')} />
         </Field>
       </div>
+
+      <Field label="Цвет">
+        <input
+          className="input input--color"
+          type="color"
+          value={form.color}
+          onChange={update('color')}
+        />
+      </Field>
 
       {saveError && (
         <p className="form__error" role="alert">

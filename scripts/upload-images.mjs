@@ -33,12 +33,23 @@ const entries = readdirSync(dir)
 const temp = mkdtempSync(join(tmpdir(), 'images-'))
 const list = join(temp, 'images.json')
 writeFileSync(list, JSON.stringify(entries))
-const { status } = spawnSync(
-  'npx',
-  ['--no-install', 'wrangler', 'kv', 'bulk', 'put', list, '--binding', 'IMAGES', target],
-  { stdio: 'inherit' },
-)
+const wrangler = (...args) =>
+  spawnSync('npx', ['--no-install', 'wrangler', ...args, target], { stdio: 'inherit' }).status
+
+let status = wrangler('kv', 'bulk', 'put', list, '--binding', 'IMAGES')
 rmSync(temp, { recursive: true })
+
+// Новый номер картинки в базе: без него страница не узнает о замене
+if (status === 0) {
+  const ids = entries.map(({ key }) => key.slice('product:'.length)).join(', ')
+  status = wrangler(
+    'd1',
+    'execute',
+    'DB',
+    '--command',
+    `UPDATE products SET image_version = image_version + 1 WHERE id IN (${ids})`,
+  )
+}
 
 if (status === 0) console.log(`Загружено картинок: ${entries.length}`)
 process.exit(status ?? 1)

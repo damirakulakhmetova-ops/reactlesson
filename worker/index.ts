@@ -1,4 +1,5 @@
 import type { NewProduct } from '../src/data/products.ts'
+import { drawProduct } from './images.ts'
 import { readProducts } from './products.ts'
 
 export { StockHub } from './stockHub.ts'
@@ -8,6 +9,7 @@ type StockRow = { product_id: number; qty: number }
 // Верхняя граница для количества и цены — защита от опечаток и переполнения
 const MAX_NUMBER = 1_000_000_000
 const MAX_TEXT = 200
+const DEFAULT_COLOR = '#b5652b'
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } })
@@ -78,19 +80,21 @@ function parseProduct(body: Record<string, unknown>): NewProduct | string {
   const category = text('category')
   const material = text('material') || '—'
   const location = text('location').toUpperCase()
+  const color = (text('color') || DEFAULT_COLOR).toLowerCase()
   const { price, stock, minStock } = body
 
   if (name.length < 3 || name.length > MAX_TEXT) return 'Название: от 3 до 200 символов'
   if (!category || category.length > MAX_TEXT) return 'Укажите категорию'
   if (material.length > MAX_TEXT) return 'Материал: не больше 200 символов'
   if (!/^[A-Z]-\d{2}$/.test(location)) return 'Ячейка должна быть в формате A-01'
+  if (!/^#[0-9a-f]{6}$/.test(color)) return 'Цвет должен быть в формате #b5652b'
   if (typeof price !== 'number' || !(price > 0) || price > MAX_NUMBER) {
     return 'Цена должна быть больше 0 и не больше миллиарда'
   }
   if (!isCount(stock) || !isCount(minStock)) {
     return 'Остаток и мин. остаток: целые числа от 0 до миллиарда'
   }
-  return { name, category, material, price, stock, minStock, location }
+  return { name, category, material, price, stock, minStock, location, color }
 }
 
 async function createProduct(request: Request, db: D1Database): Promise<Response> {
@@ -105,8 +109,8 @@ async function createProduct(request: Request, db: D1Database): Promise<Response
   await db.batch([
     db
       .prepare(
-        `INSERT INTO products (name, category, material, price, min_stock, location)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO products (name, category, material, price, min_stock, location, color)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         product.name,
@@ -115,6 +119,7 @@ async function createProduct(request: Request, db: D1Database): Promise<Response
         product.price,
         product.minStock,
         product.location,
+        product.color,
       ),
     db
       .prepare('INSERT INTO stock (product_id, qty) VALUES (last_insert_rowid(), ?)')
@@ -145,6 +150,33 @@ async function readImage(id: string, images: KVNamespace): Promise<Response> {
 
 // Единственный на весь склад Durable Object
 const getHub = (env: Env) => env.STOCK_HUB.getByName('main')
+
+// Рисует картинку для товара, у которого её ещё нет, и сохраняет в KV
+async function createImage(id: number, env: Env): Promise<Response> {
+  const product = (await readProducts(env.DB)).find((p) => p.id === id)
+  if (!product) return fail('Товар не найден', 404)
+  if (product.imageVersion > 0) return fail('У товара уже есть картинка', 409)
+
+  const hub = getHub(env)
+  const permission = await hub.startDrawing(id)
+  if (permission === 'busy') return fail('Картинка уже рисуется', 409)
+  if (permission === 'limit') return fail('На сегодня лимит картинок исчерпан', 429)
+
+  try {
+    const image = await drawProduct(env.AI, product)
+    await env.IMAGES.put(`product:${id}`, image, { metadata: { contentType: 'image/jpeg' } })
+    // Номер меняем последним: страницы запросят картинку, когда она уже сохранена
+    await env.DB.prepare('UPDATE products SET image_version = image_version + 1 WHERE id = ?')
+      .bind(id)
+      .run()
+  } catch (error) {
+    console.error('Картинка не нарисована', error)
+    return fail('Не получилось нарисовать. Попробуйте ещё раз', 502)
+  } finally {
+    await hub.finishDrawing(id)
+  }
+  return json(await readProducts(env.DB), 201)
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -184,7 +216,8 @@ export default {
     const imageId = pathname.match(/^\/api\/images\/(\d{1,15})$/)?.[1]
     if (imageId) {
       if (method === 'GET') return readImage(imageId, env.IMAGES)
-      return json({ error: 'Метод не поддерживается' }, 405, { Allow: 'GET' })
+      if (method === 'POST') return announce(await createImage(Number(imageId), env))
+      return json({ error: 'Метод не поддерживается' }, 405, { Allow: 'GET, POST' })
     }
     if (pathname.startsWith('/api/')) return fail('Не найдено', 404)
 
