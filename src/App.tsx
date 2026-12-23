@@ -116,6 +116,10 @@ function App() {
     .filter((p) => getStatus(p) !== 'ok')
     .sort((a, b) => a.stock - b.stock)
 
+  // «Заканчивается»: товары, у которых остаток меньше 3 — порог фиксированный,
+  // в отличие от «Нужно пополнить», где у каждого товара свой minStock
+  const runningOut = products.filter((p) => p.stock < 3)
+
   const logMovement = (entry: Omit<Movement, 'id' | 'date'>) =>
     setMovements((prev) => [
       { ...entry, id: (prev[0]?.id ?? 0) + 1, date: new Date().toISOString() },
@@ -173,6 +177,13 @@ function App() {
           tone={needRestock.length > 0 ? 'warning' : 'default'}
         >
           {needRestock.length}
+        </StatCard>
+        <StatCard
+          label="Заканчивается"
+          hint="остаток меньше 3"
+          tone={runningOut.length > 0 ? 'warning' : 'default'}
+        >
+          {runningOut.length}
         </StatCard>
       </section>
 
