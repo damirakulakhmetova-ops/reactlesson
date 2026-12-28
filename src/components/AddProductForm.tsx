@@ -1,5 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import type { NewProduct } from '../data/products'
+import {
+  emptyProductForm,
+  formToDraft,
+  validateProductForm,
+} from '../utils/productForm'
 import { Field } from './Field'
 
 type Props = {
@@ -8,45 +13,18 @@ type Props = {
   onAdd: (product: NewProduct) => Promise<void>
 }
 
-const DEFAULT_COLOR = '#b5652b'
-
-type FormState = Record<keyof NewProduct, string>
-
-const emptyForm = (category: string): FormState => ({
-  name: '',
-  category,
-  material: '',
-  price: '',
-  stock: '',
-  minStock: '',
-  location: '',
-  color: DEFAULT_COLOR,
-})
-
-const validate = (f: FormState) => {
-  const errors: Partial<Record<keyof FormState, string>> = {}
-  if (f.name.trim().length < 3) errors.name = 'Минимум 3 символа'
-  if (!(Number(f.price) > 0)) errors.price = 'Цена больше 0'
-  if (!Number.isInteger(Number(f.stock)) || f.stock === '' || Number(f.stock) < 0)
-    errors.stock = 'Целое число ≥ 0'
-  if (!Number.isInteger(Number(f.minStock)) || f.minStock === '' || Number(f.minStock) < 0)
-    errors.minStock = 'Целое число ≥ 0'
-  if (!/^[A-Z]-\d{2}$/i.test(f.location.trim())) errors.location = 'Формат: A-01'
-  return errors
-}
-
 // Контролируемая форма: все поля хранятся в одном объекте состояния.
 export function AddProductForm({ categories, onAdd }: Props) {
-  const [form, setForm] = useState<FormState>(() => emptyForm(categories[0]))
+  const [form, setForm] = useState(() => emptyProductForm(categories[0]))
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
 
-  const errors = validate(form)
+  const errors = validateProductForm(form)
   const shownErrors = submitted ? errors : {}
 
   const update =
-    (key: keyof FormState) =>
+    (key: keyof typeof form) =>
     (e: { target: { value: string } }) =>
       setForm((prev) => ({ ...prev, [key]: e.target.value }))
 
@@ -55,23 +33,12 @@ export function AddProductForm({ categories, onAdd }: Props) {
     setSubmitted(true)
     if (saving || Object.keys(errors).length > 0) return
 
-    const draft: NewProduct = {
-      name: form.name.trim(),
-      category: form.category,
-      material: form.material.trim() || '—',
-      price: Number(form.price),
-      stock: Number(form.stock),
-      minStock: Number(form.minStock),
-      location: form.location.trim().toUpperCase(),
-      color: form.color,
-    }
-
     setSaving(true)
     setSaveError('')
     try {
-      await onAdd(draft)
+      await onAdd(formToDraft(form))
       // Очищаем форму только после сохранения, чтобы при ошибке не вводить всё заново
-      setForm(emptyForm(form.category))
+      setForm(emptyProductForm(form.category))
       setSubmitted(false)
     } catch (error) {
       setSaveError((error as Error).message)
@@ -98,6 +65,15 @@ export function AddProductForm({ categories, onAdd }: Props) {
           <input className="input" value={form.material} onChange={update('material')} />
         </Field>
       </div>
+
+      <Field label="Описание" error={shownErrors.description}>
+        <textarea
+          className="input"
+          rows={2}
+          value={form.description}
+          onChange={update('description')}
+        />
+      </Field>
 
       <div className="form__row">
         <Field label="Цена, ₸" error={shownErrors.price}>

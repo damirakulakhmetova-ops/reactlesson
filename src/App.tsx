@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
-import { changeStock, createProduct, drawImage, fetchProducts } from './api'
+import {
+  changeStock,
+  createProduct,
+  deleteProduct,
+  drawImage,
+  fetchProducts,
+  updateProduct,
+} from './api'
 import { connectLive } from './live'
 import { ActivityLog } from './components/ActivityLog'
 import { AddProductForm } from './components/AddProductForm'
@@ -22,6 +29,7 @@ import {
   type Movement,
   type NewProduct,
   type Product,
+  type ProductPatch,
 } from './data/products'
 import { formatMoney, formatNumber } from './utils/format'
 
@@ -206,6 +214,23 @@ function App() {
     if (added) void drawProductImage(added.id)
   }
 
+  // Ошибку не перехватываем: её покажет сама форма редактирования
+  const updateProductField = async (id: number, patch: ProductPatch) => {
+    const request = ++lastRequest.current
+    const saved = await updateProduct(id, patch)
+    applyResponse(request, () => saved)
+    setActionError('')
+  }
+
+  const deleteProductRow = async (id: number) => {
+    const product = products.find((p) => p.id === id)
+    const request = ++lastRequest.current
+    const saved = await deleteProduct(id)
+    applyResponse(request, () => saved)
+    setActionError('')
+    if (product) logMovement({ productName: product.name, type: 'out', qty: product.stock })
+  }
+
   const resetFilters = () => {
     setSearch('')
     setCategory(ALL)
@@ -302,9 +327,12 @@ function App() {
             </p>
             <InventoryTable
               products={visible}
+              categories={productCategories}
               onAdjust={adjustStock}
               drawing={drawing}
               onDraw={drawProductImage}
+              onUpdate={updateProductField}
+              onDelete={deleteProductRow}
             />
           </Panel>
 

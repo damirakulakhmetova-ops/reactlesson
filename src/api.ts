@@ -1,17 +1,17 @@
-import type { NewProduct, Product } from './data/products'
+import type { NewProduct, Product, ProductPatch } from './data/products'
 
 // Общая часть всех запросов: понятный текст ошибки вместо технического
-async function request<T>(url: string, body?: unknown): Promise<T> {
+async function request<T>(url: string, method: string, body?: unknown): Promise<T> {
   let response: Response
   try {
     response = await fetch(
       url,
-      body === undefined
+      method === 'GET'
         ? undefined
         : {
-            method: 'POST',
+            method,
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
+            body: JSON.stringify(body ?? {}),
           },
     )
   } catch {
@@ -26,12 +26,18 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
   return data as T
 }
 
-export const fetchProducts = () => request<Product[]>('/api/products')
+export const fetchProducts = () => request<Product[]>('/api/products', 'GET')
 
 export const createProduct = (product: NewProduct) =>
-  request<Product[]>('/api/products', product)
+  request<Product[]>('/api/products', 'POST', product)
 
-export const drawImage = (id: number) => request<Product[]>(`/api/images/${id}`, {})
+export const updateProduct = (id: number, patch: ProductPatch) =>
+  request<Product[]>(`/api/products/${id}`, 'PATCH', patch)
+
+export const deleteProduct = (id: number) =>
+  request<Product[]>(`/api/products/${id}`, 'DELETE')
+
+export const drawImage = (id: number) => request<Product[]>(`/api/images/${id}`, 'POST')
 
 export const changeStock = (id: number, delta: number) =>
-  request<Record<string, number>>('/api/stock', { id, delta })
+  request<Record<string, number>>('/api/stock', 'POST', { id, delta })

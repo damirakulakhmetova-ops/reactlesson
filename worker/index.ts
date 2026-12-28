@@ -1,4 +1,4 @@
-import type { NewProduct } from '../src/data/products.ts'
+import type { NewProduct, ProductPatch } from '../src/data/products.ts'
 import { drawProduct } from './images.ts'
 import { readProducts } from './products.ts'
 
@@ -9,6 +9,7 @@ type StockRow = { product_id: number; qty: number }
 // Верхняя граница для количества и цены — защита от опечаток и переполнения
 const MAX_NUMBER = 1_000_000_000
 const MAX_TEXT = 200
+const MAX_DESCRIPTION = 2000
 const DEFAULT_COLOR = '#b5652b'
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -67,34 +68,129 @@ async function changeStock(request: Request, db: D1Database): Promise<Response> 
   return json(stock)
 }
 
-// Проверяем поля нового товара по тем же правилам, что и форма
-function parseProduct(body: Record<string, unknown>): NewProduct | string {
-  const text = (key: string) => {
-    const value = body[key]
-    return typeof value === 'string' ? value.trim() : ''
-  }
-  const isCount = (value: unknown): value is number =>
-    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_NUMBER
+// --- Проверка отдельных полей товара: общие правила для создания и для редактирования ---
 
-  const name = text('name')
-  const category = text('category')
-  const material = text('material') || '—'
-  const location = text('location').toUpperCase()
-  const color = (text('color') || DEFAULT_COLOR).toLowerCase()
+const checkName = (v: unknown): string | true =>
+  typeof v === 'string' && v.trim().length >= 3 && v.trim().length <= MAX_TEXT
+    ? true
+    : 'Название: от 3 до 200 символов'
+
+const checkCategory = (v: unknown): string | true =>
+  typeof v === 'string' && v.trim().length > 0 && v.trim().length <= MAX_TEXT
+    ? true
+    : 'Укажите категорию'
+
+const checkMaterial = (v: unknown): string | true =>
+  typeof v === 'string' && v.length <= MAX_TEXT ? true : 'Материал: не больше 200 символов'
+
+const checkDescription = (v: unknown): string | true =>
+  typeof v === 'string' && v.length <= MAX_DESCRIPTION
+    ? true
+    : `Описание: не больше ${MAX_DESCRIPTION} символов`
+
+const checkLocation = (v: unknown): string | true =>
+  typeof v === 'string' && /^[A-Z]-\d{2}$/.test(v.trim().toUpperCase())
+    ? true
+    : 'Ячейка должна быть в формате A-01'
+
+const checkColor = (v: unknown): string | true =>
+  typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim())
+    ? true
+    : 'Цвет должен быть в формате #b5652b'
+
+const checkPrice = (v: unknown): string | true =>
+  typeof v === 'number' && v > 0 && v <= MAX_NUMBER
+    ? true
+    : 'Цена должна быть больше 0 и не больше миллиарда'
+
+const isCount = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_NUMBER
+
+const checkStock = (v: unknown): string | true =>
+  isCount(v) ? true : 'Остаток: целое число от 0 до миллиарда'
+
+const checkMinStock = (v: unknown): string | true =>
+  isCount(v) ? true : 'Мин. остаток: целое число от 0 до миллиарда'
+
+// Проверяем поля нового товара по тем же правилам, что и форма. Все поля обязательны
+function parseProduct(body: Record<string, unknown>): NewProduct | string {
+  const name = typeof body.name === 'string' ? body.name.trim() : ''
+  const category = typeof body.category === 'string' ? body.category.trim() : ''
+  const material = (typeof body.material === 'string' ? body.material.trim() : '') || '—'
+  const description = typeof body.description === 'string' ? body.description.trim() : ''
+  const location = (typeof body.location === 'string' ? body.location.trim() : '').toUpperCase()
+  const color = ((typeof body.color === 'string' ? body.color.trim() : '') || DEFAULT_COLOR).toLowerCase()
   const { price, stock, minStock } = body
 
-  if (name.length < 3 || name.length > MAX_TEXT) return 'Название: от 3 до 200 символов'
-  if (!category || category.length > MAX_TEXT) return 'Укажите категорию'
-  if (material.length > MAX_TEXT) return 'Материал: не больше 200 символов'
-  if (!/^[A-Z]-\d{2}$/.test(location)) return 'Ячейка должна быть в формате A-01'
-  if (!/^#[0-9a-f]{6}$/.test(color)) return 'Цвет должен быть в формате #b5652b'
-  if (typeof price !== 'number' || !(price > 0) || price > MAX_NUMBER) {
-    return 'Цена должна быть больше 0 и не больше миллиарда'
+  for (const check of [
+    checkName(name),
+    checkCategory(category),
+    checkMaterial(material),
+    checkDescription(description),
+    checkLocation(location),
+    checkColor(color),
+    checkPrice(price),
+    checkStock(stock),
+    checkMinStock(minStock),
+  ]) {
+    if (check !== true) return check
   }
-  if (!isCount(stock) || !isCount(minStock)) {
-    return 'Остаток и мин. остаток: целые числа от 0 до миллиарда'
+
+  return {
+    name,
+    category,
+    material,
+    description,
+    price: price as number,
+    stock: stock as number,
+    minStock: minStock as number,
+    location,
+    color,
   }
-  return { name, category, material, price, stock, minStock, location, color }
+}
+
+// Поля, которые можно менять в редакторе, и столбец/проверка для каждого.
+// stock живёт в отдельной таблице stock, остальные — в products
+const patchFields: Record<
+  keyof NewProduct,
+  { column: string; check: (v: unknown) => string | true; normalize: (v: unknown) => unknown }
+> = {
+  name: { column: 'name', check: checkName, normalize: (v) => (v as string).trim() },
+  category: { column: 'category', check: checkCategory, normalize: (v) => (v as string).trim() },
+  material: { column: 'material', check: checkMaterial, normalize: (v) => (v as string).trim() },
+  description: {
+    column: 'description',
+    check: checkDescription,
+    normalize: (v) => (v as string).trim(),
+  },
+  location: {
+    column: 'location',
+    check: checkLocation,
+    normalize: (v) => (v as string).trim().toUpperCase(),
+  },
+  color: { column: 'color', check: checkColor, normalize: (v) => (v as string).trim().toLowerCase() },
+  price: { column: 'price', check: checkPrice, normalize: (v) => v },
+  minStock: { column: 'min_stock', check: checkMinStock, normalize: (v) => v },
+  stock: { column: '', check: checkStock, normalize: (v) => v }, // идёт в таблицу stock, не products
+}
+
+// Разбираем частичное изменение: только поля, которые прислали, и только они проверяются.
+// Пустое тело (ничего не прислали) — тоже ошибка, менять нечего
+function parsePatch(body: Record<string, unknown>): ProductPatch | string {
+  const patch: Record<string, unknown> = {}
+  let any = false
+  for (const [key, field] of Object.entries(patchFields) as [
+    keyof NewProduct,
+    (typeof patchFields)[keyof NewProduct],
+  ][]) {
+    if (!(key in body)) continue
+    const check = field.check(body[key])
+    if (check !== true) return check
+    patch[key] = field.normalize(body[key])
+    any = true
+  }
+  if (!any) return 'Нечего менять: не прислано ни одного поля'
+  return patch as ProductPatch
 }
 
 async function createProduct(request: Request, db: D1Database): Promise<Response> {
@@ -109,13 +205,14 @@ async function createProduct(request: Request, db: D1Database): Promise<Response
   await db.batch([
     db
       .prepare(
-        `INSERT INTO products (name, category, material, price, min_stock, location, color)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO products (name, category, material, description, price, min_stock, location, color)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         product.name,
         product.category,
         product.material,
+        product.description,
         product.price,
         product.minStock,
         product.location,
@@ -127,6 +224,49 @@ async function createProduct(request: Request, db: D1Database): Promise<Response
   ])
 
   return json(await readProducts(db), 201)
+}
+
+// Изменяет любое подмножество полей существующего товара. Остаток (stock) хранится
+// отдельно от остальных полей, поэтому может понадобиться второй запрос в том же batch
+async function updateProduct(id: number, request: Request, db: D1Database): Promise<Response> {
+  const body = await readBody(request)
+  if (!body) return fail('Тело запроса должно быть JSON-объектом', 400)
+
+  const patch = parsePatch(body)
+  if (typeof patch === 'string') return fail(patch, 400)
+
+  const statements: D1PreparedStatement[] = []
+  const columns = Object.entries(patch).filter(([key]) => key !== 'stock')
+  if (columns.length > 0) {
+    const setClause = columns
+      .map(([key]) => `${patchFields[key as keyof NewProduct].column} = ?`)
+      .join(', ')
+    statements.push(
+      db
+        .prepare(`UPDATE products SET ${setClause} WHERE id = ?`)
+        .bind(...columns.map(([, value]) => value), id),
+    )
+  }
+  if (patch.stock !== undefined) {
+    statements.push(db.prepare('UPDATE stock SET qty = ? WHERE product_id = ?').bind(patch.stock, id))
+  }
+
+  const results = await db.batch(statements)
+  const changed = results.some((r) => r.meta.changes > 0)
+  if (!changed) return fail('Товар не найден', 404)
+
+  return json(await readProducts(db))
+}
+
+async function deleteProduct(id: number, db: D1Database): Promise<Response> {
+  const results = await db.batch([
+    db.prepare('DELETE FROM stock WHERE product_id = ?').bind(id),
+    db.prepare('DELETE FROM products WHERE id = ?').bind(id),
+  ])
+  const changed = results.some((r) => r.meta.changes > 0)
+  if (!changed) return fail('Товар не найден', 404)
+
+  return json(await readProducts(db))
 }
 
 // Картинка товара из KV: ключ product:<id>, тип файла лежит в метаданных
@@ -212,6 +352,13 @@ export default {
       if (method === 'GET') return json(await readProducts(env.DB))
       if (method === 'POST') return announce(await createProduct(request, env.DB))
       return json({ error: 'Метод не поддерживается' }, 405, { Allow: 'GET, POST' })
+    }
+    const productId = pathname.match(/^\/api\/products\/(\d{1,15})$/)?.[1]
+    if (productId) {
+      const id = Number(productId)
+      if (method === 'PATCH') return announce(await updateProduct(id, request, env.DB))
+      if (method === 'DELETE') return announce(await deleteProduct(id, env.DB))
+      return json({ error: 'Метод не поддерживается' }, 405, { Allow: 'PATCH, DELETE' })
     }
     const imageId = pathname.match(/^\/api\/images\/(\d{1,15})$/)?.[1]
     if (imageId) {

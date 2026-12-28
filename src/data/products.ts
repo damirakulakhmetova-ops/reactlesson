@@ -4,6 +4,7 @@ export type Product = {
   name: string
   category: string
   material: string
+  description: string
   price: number
   stock: number
   minStock: number
@@ -15,6 +16,9 @@ export type Product = {
 
 // То, что вводят в форме: id и артикул назначает сервер, картинка появляется позже
 export type NewProduct = Omit<Product, 'id' | 'sku' | 'imageVersion'>
+
+// Частичное изменение существующего товара: любое подмножество полей формы
+export type ProductPatch = Partial<NewProduct>
 
 // Сообщение, которое сервер рассылает по WebSocket после каждого изменения
 export type LiveMessage = { type: 'products'; products: Product[] }
