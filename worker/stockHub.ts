@@ -5,6 +5,9 @@ import { readProducts } from './products.ts'
 // Сколько картинок можно нарисовать за сутки (по UTC): лимит бережёт бесплатный объём
 // Workers AI
 const DAILY_IMAGES = 50
+// Сколько вопросов помощнику можно задать за сутки (по UTC). Спрашивать можно без входа,
+// а объём Workers AI общий с картинками
+const DAILY_QUESTIONS = 100
 // Если рисование оборвалось без ответа, через это время можно попробовать снова
 const DRAWING_TIMEOUT_MS = 60_000
 
@@ -72,14 +75,25 @@ export class StockHub extends DurableObject<Env> {
     const now = Date.now()
     if (now - (this.drawing.get(id) ?? 0) < DRAWING_TIMEOUT_MS) return 'busy'
 
-    const day = new Date(now).toISOString().slice(0, 10)
-    const saved = this.ctx.storage.kv.get<{ day: string; count: number }>('images')
-    const count = saved?.day === day ? saved.count : 0
-    if (count >= DAILY_IMAGES) return 'limit'
-
-    this.ctx.storage.kv.put('images', { day, count: count + 1 })
+    if (!this.useDaily('images', DAILY_IMAGES)) return 'limit'
     this.drawing.set(id, now)
     return 'ok'
+  }
+
+  // Засчитывает вопрос помощнику. false — на сегодня вопросы закончились
+  registerQuestion(): boolean {
+    return this.useDaily('questions', DAILY_QUESTIONS)
+  }
+
+  // Общий счётчик на сутки: в новый день начинается с нуля
+  private useDaily(key: 'images' | 'questions', limit: number): boolean {
+    const day = new Date().toISOString().slice(0, 10)
+    const saved = this.ctx.storage.kv.get<{ day: string; count: number }>(key)
+    const count = saved?.day === day ? saved.count : 0
+    if (count >= limit) return false
+
+    this.ctx.storage.kv.put(key, { day, count: count + 1 })
+    return true
   }
 
   finishDrawing(id: number): void {

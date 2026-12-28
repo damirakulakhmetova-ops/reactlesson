@@ -347,6 +347,11 @@ async function assistant(request: Request, env: Env): Promise<Response> {
   const question = validateQuestion(body?.question)
   if (!question) return fail('Вопрос: от 1 до 500 символов', 400)
 
+  // Лимит проверяем до обращения к модели, чтобы лишние вопросы ничего не тратили
+  if (!(await getHub(env).registerQuestion())) {
+    return fail('На сегодня лимит вопросов исчерпан. Попробуйте завтра', 429)
+  }
+
   const result = await askAssistant(question, env.AI, env.DB)
   return json(result)
 }

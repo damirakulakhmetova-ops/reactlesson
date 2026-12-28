@@ -96,6 +96,7 @@ src/
     └── CategoryChart.tsx  ActivityLog.tsx
 worker/index.ts           API склада (Cloudflare Worker)
 worker/auth.ts            вход по паролю
+worker/assistant.ts       помощник «Спросите склад»
 worker/images.ts          рисование картинок через Workers AI
 worker/products.ts        чтение товаров из базы
 worker/stockHub.ts        Durable Object: рассылка по WebSocket
@@ -112,6 +113,7 @@ migrations/               таблицы stock и products, начальные �
 | --- | --- |
 | `GET /api/products` | все товары с остатками |
 | `POST /api/products` | добавляет товар и его остаток, возвращает все товары |
+| `POST /api/assistant` | отвечает на вопрос о складе (`{ question }`), вход не нужен |
 | `GET /api/images/<id>` | картинка товара из KV |
 | `POST /api/images/<id>` | рисует картинку для товара без картинки, возвращает все товары |
 | `GET /api/live` | подключение по WebSocket, сервер присылает `{ type: 'products', products }` |
@@ -166,6 +168,14 @@ npm run images:remote   # для сайта
   бесплатный объём Workers AI ограничен.
 - Готовую картинку через сайт заменить нельзя, только командой `npm run images:remote`.
 - `image_version` в таблице `products` — номер картинки: 0 значит, что её нет.
+
+## Помощник «Спросите склад»
+
+Отвечает на вопросы о товарах (`worker/assistant.ts`). Модель Workers AI просит вызвать функцию
+`find_products`, сервер сам ищет товары в базе и отдаёт ей найденное. Склад помощник не меняет.
+
+- Лимит — 100 вопросов в сутки на весь сайт (`DAILY_QUESTIONS` в `worker/stockHub.ts`): спрашивать
+  можно без входа, а объём Workers AI общий с картинками. Новые сутки начинаются в 00:00 UTC.
 
 ## useState (обсуждение с Claude)
 
