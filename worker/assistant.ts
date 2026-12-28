@@ -2,6 +2,10 @@
 // Модель сама не видит базу — она может попросить вызвать find_products, а числа
 // (цену, остаток) в ответ подставляем мы, а не модель, чтобы она их не выдумала
 
+import type { Product } from '../src/data/products.ts'
+import { formatMoney } from '../src/utils/format.ts'
+import { readProducts } from './products.ts'
+
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'
 const MAX_QUESTION = 500
 const MAX_RESULTS = 20
@@ -21,30 +25,31 @@ export type AssistantAnswer = {
   products: FoundProduct[]
 }
 
-const tool = {
+// Список категорий берём из базы, чтобы модель не угадывала их названия
+const makeTool = (categories: string[]) => ({
   type: 'function' as const,
   function: {
     name: 'find_products',
     description:
-      'Найти товары на складе по части названия, категории, максимальной цене и максимальному остатку. Любой параметр можно не указывать.',
+      'Найти товары на складе по словам, категории, максимальной цене и максимальному остатку. Любой параметр можно не указывать.',
     parameters: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'Часть названия товара' },
-        category: { type: 'string', description: 'Часть категории товара' },
+        name: { type: 'string', description: 'Слова из названия или материала, например: Лофт, ясень. Не указывай, если спрашивают о товарах вообще' },
+        category: { type: 'string', enum: categories, description: 'Категория столов' },
         maxPrice: { type: 'number', description: 'Не дороже этой цены в тенге' },
         maxStock: { type: 'number', description: 'Остаток не больше этого числа' },
       },
       required: [],
     },
   },
-}
+})
 
 const SYSTEM = `Ты помощник склада мебели. Отвечай по-русски, коротко и по делу.
 Чтобы ответить на вопрос о товарах (есть ли что-то, сколько стоит, сколько осталось),
 сначала вызови find_products — не придумывай товары, цены и остатки сам.
 После того как тебе придут результаты find_products, отвечай только на основе них:
-называй товары, цены и остатки строго как в результатах. Если результатов нет,
+называй товары, цены и остатки строго как в результатах. Все цены в тенге (₸). Если результатов нет,
 так и скажи: ничего подходящего на складе не нашлось. Если вопрос не про склад,
 вежливо скажи, что умеешь отвечать только про товары на складе.`
 
@@ -73,32 +78,34 @@ function validateArgs(raw: unknown): Record<string, unknown> {
   return clean
 }
 
-async function findProducts(db: D1Database, args: Record<string, unknown>): Promise<FoundProduct[]> {
-  const where: string[] = []
-  const params: unknown[] = []
-  if (typeof args.name === 'string') {
-    where.push('p.name LIKE ?')
-    params.push(`%${args.name}%`)
-  }
-  if (typeof args.category === 'string') {
-    where.push('p.category LIKE ?')
-    params.push(`%${args.category}%`)
-  }
-  if (typeof args.maxPrice === 'number') {
-    where.push('p.price <= ?')
-    params.push(args.maxPrice)
-  }
-  if (typeof args.maxStock === 'number') {
-    where.push('s.qty <= ?')
-    params.push(args.maxStock)
-  }
+// «Стол «Лофт»» → ['стол', 'лофт']: без кавычек, знаков и заглавных букв
+const toWords = (text: string): string[] =>
+  text.toLowerCase().replaceAll('ё', 'е').match(/[\p{L}\p{N}]+/gu) ?? []
 
-  const sql = `SELECT p.id, p.name, p.price, s.qty AS stock
-               FROM products p JOIN stock s ON s.product_id = p.id
-               ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-               ORDER BY p.name LIMIT ${MAX_RESULTS}`
-  const { results } = await db.prepare(sql).bind(...params).all<FoundProduct>()
-  return results
+// Отбрасываем окончание, чтобы «обеденные» нашли «обеденный», а «столы» — «стол»
+const toStem = (word: string): string =>
+  word.length >= 6 ? word.slice(0, -2) : word.length === 5 ? word.slice(0, -1) : word
+
+// Каждое слово запроса должно быть началом какого-то слова в тексте
+function matches(text: string, query: string): boolean {
+  const words = toWords(text)
+  return toWords(query).every((word) => words.some((w) => w.startsWith(toStem(word))))
+}
+
+// Ищем здесь, а не в SQL: LIKE в SQLite различает заглавные и строчные русские буквы
+function findProducts(products: Product[], args: Record<string, unknown>): FoundProduct[] {
+  const { name, category, maxPrice, maxStock } = args
+  return products
+    .filter(
+      (p) =>
+        (typeof name !== 'string' || matches(`${p.name} ${p.category} ${p.material}`, name)) &&
+        (typeof category !== 'string' || matches(p.category, category)) &&
+        (typeof maxPrice !== 'number' || p.price <= maxPrice) &&
+        (typeof maxStock !== 'number' || p.stock <= maxStock),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+    .slice(0, MAX_RESULTS)
+    .map(({ id, name, price, stock }) => ({ id, name, price, stock }))
 }
 
 // Разбираем вызов инструмента из ответа модели — формат встречается в двух видах
@@ -132,6 +139,9 @@ function readText(response: unknown): string {
 }
 
 export async function askAssistant(question: string, ai: Ai, db: D1Database): Promise<AssistantAnswer> {
+  const catalog = await readProducts(db)
+  const tool = makeTool([...new Set(catalog.map((p) => p.category))])
+
   const messages: ChatCompletionMessageParam[] = [
     { role: 'system', content: SYSTEM },
     { role: 'user', content: question },
@@ -158,13 +168,16 @@ export async function askAssistant(question: string, ai: Ai, db: D1Database): Pr
   }
 
   const args = validateArgs(toolCall.args)
-  const products = await findProducts(db, args)
+  const products = findProducts(catalog, args)
   const log: AssistantLog = { function: 'find_products', args, count: products.length }
+
+  // Цену отдаём сразу с валютой, чтобы модель не подставила свою
+  const forModel = products.map((p) => ({ ...p, price: formatMoney(p.price) }))
 
   const toolMessages: ChatCompletionMessageParam[] = [
     ...messages,
     { role: 'assistant', content: '', tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'find_products', arguments: JSON.stringify(args) } }] },
-    { role: 'tool', tool_call_id: 'call_1', content: JSON.stringify(products) },
+    { role: 'tool', tool_call_id: 'call_1', content: JSON.stringify(forModel) },
   ]
 
   try {
@@ -181,7 +194,7 @@ export async function askAssistant(question: string, ai: Ai, db: D1Database): Pr
     const answer =
       products.length === 0
         ? 'Ничего подходящего на складе не нашлось.'
-        : products.map((p) => `${p.name}: ${p.price} ₸, остаток ${p.stock}`).join('\n')
+        : products.map((p) => `${p.name}: ${formatMoney(p.price)}, остаток ${p.stock}`).join('\n')
     return { answer, log, products }
   }
 }
