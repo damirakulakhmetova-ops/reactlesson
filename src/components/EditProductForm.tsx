@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import type { Product, ProductPatch } from '../data/products'
 import {
+  changedFields,
   formToDraft,
   productToForm,
   validateProductForm,
+  type ProductFormState,
 } from '../utils/productForm'
 import { Field } from './Field'
 
@@ -16,10 +18,13 @@ type Props = {
 }
 
 // Та же форма, что и добавление, но заранее заполненная и с удалением.
-// Меняет товар целиком (все поля сразу), а не только то, что реально поменялось —
-// так проще и сервер всё равно принимает частичное изменение одинаково для любого набора полей
+// Храним только правки, остальное берём из product: если товар изменили с другого
+// устройства, нетронутые поля сразу показывают новые значения
 export function EditProductForm({ product, categories, onSave, onDelete, onCancel }: Props) {
-  const [form, setForm] = useState(() => productToForm(product))
+  const [edits, setEdits] = useState<Partial<ProductFormState>>({})
+  // Остаток, который был на экране, когда его начали менять
+  const [stockSeen, setStockSeen] = useState<number | null>(null)
+  const form: ProductFormState = { ...productToForm(product), ...edits }
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -31,19 +36,30 @@ export function EditProductForm({ product, categories, onSave, onDelete, onCance
 
   const update =
     (key: keyof typeof form) =>
-    (e: { target: { value: string } }) =>
-      setForm((prev) => ({ ...prev, [key]: e.target.value }))
+    (e: { target: { value: string } }) => {
+      setEdits((prev) => ({ ...prev, [key]: e.target.value }))
+      if (key === 'stock') setStockSeen((prev) => prev ?? product.stock)
+    }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setSubmitted(true)
     if (busy || Object.keys(errors).length > 0) return
 
+    const patch = changedFields(formToDraft(form), product)
+    if (Object.keys(patch).length === 0) {
+      onCancel()
+      return
+    }
+    if (patch.stock !== undefined) patch.expectedStock = stockSeen ?? product.stock
+
     setSaving(true)
     setFormError('')
     try {
-      await onSave(formToDraft(form))
+      await onSave(patch)
     } catch (error) {
+      // После отказа из-за остатка следующая попытка опирается на свежее число
+      setStockSeen(null)
       setFormError((error as Error).message)
     } finally {
       setSaving(false)

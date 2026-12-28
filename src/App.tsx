@@ -237,9 +237,15 @@ function App() {
   // Ошибку не перехватываем: её покажет сама форма редактирования
   const updateProductField = async (id: number, patch: ProductPatch) => {
     const request = ++lastRequest.current
-    const saved = await updateProduct(id, patch)
-    applyResponse(request, () => saved)
-    setActionError('')
+    try {
+      const saved = await updateProduct(id, patch)
+      applyResponse(request, () => saved)
+      setActionError('')
+    } catch (e) {
+      // Возможно, товар изменили с другого устройства — форма должна увидеть свежие данные
+      await refresh()
+      throw e
+    }
   }
 
   const deleteProductRow = async (id: number) => {

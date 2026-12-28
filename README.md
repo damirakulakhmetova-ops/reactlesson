@@ -115,7 +115,7 @@ migrations/               таблицы stock и products, начальные �
 | `GET /api/images/<id>` | картинка товара из KV |
 | `POST /api/images/<id>` | рисует картинку для товара без картинки, возвращает все товары |
 | `GET /api/live` | подключение по WebSocket, сервер присылает `{ type: 'products', products }` |
-| `PATCH /api/products/<id>` | меняет присланные поля товара |
+| `PATCH /api/products/<id>` | меняет присланные поля товара; вместе с `stock` нужен `expectedStock` — прежний остаток, иначе 409, если его успели изменить |
 | `DELETE /api/products/<id>` | удаляет товар и его остаток |
 | `POST /api/login`, `POST /api/logout` | вход по паролю и выход |
 | `GET /api/session` | `{ admin: true }`, если вход выполнен |

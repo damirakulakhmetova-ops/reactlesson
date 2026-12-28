@@ -109,7 +109,10 @@ export function InventoryRow({
             <EditProductForm
               product={product}
               categories={categories}
-              onSave={(patch) => onUpdate(product.id, patch)}
+              onSave={async (patch) => {
+                await onUpdate(product.id, patch)
+                setEditing(false)
+              }}
               onDelete={() => onDelete(product.id)}
               onCancel={() => setEditing(false)}
             />

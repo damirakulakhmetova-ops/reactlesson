@@ -1,4 +1,4 @@
-import type { NewProduct } from '../data/products'
+import type { NewProduct, ProductPatch } from '../data/products'
 
 export const DEFAULT_COLOR = '#b5652b'
 
@@ -42,6 +42,13 @@ export const validateProductForm = (f: ProductFormState) => {
   if (f.description.length > 2000) errors.description = 'Не больше 2000 символов'
   return errors
 }
+
+// Только то, что человек действительно поменял: остальные поля могли изменить
+// с другого устройства, и отправлять их старые значения нельзя
+export const changedFields = (draft: NewProduct, product: NewProduct): ProductPatch =>
+  Object.fromEntries(
+    Object.entries(draft).filter(([key, value]) => value !== product[key as keyof NewProduct]),
+  )
 
 export const formToDraft = (f: ProductFormState): NewProduct => ({
   name: f.name.trim(),

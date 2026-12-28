@@ -191,6 +191,11 @@ function parsePatch(body: Record<string, unknown>): ProductPatch | string {
     any = true
   }
   if (!any) return 'Нечего менять: не прислано ни одного поля'
+  // Без этого числа сервер не узнает, что остаток успели изменить, и затёр бы его
+  if ('stock' in patch) {
+    if (!isCount(body.expectedStock)) return 'Вместе с остатком пришлите expectedStock — прежний остаток'
+    patch.expectedStock = body.expectedStock
+  }
   return patch as ProductPatch
 }
 
@@ -236,27 +241,43 @@ async function updateProduct(id: number, request: Request, db: D1Database): Prom
   const patch = parsePatch(body)
   if (typeof patch === 'string') return fail(patch, 400)
 
+  const { stock, expectedStock, ...fields } = patch
+  // Если меняют и остаток, то всё изменение проходит только при прежнем остатке.
+  // batch — одна транзакция, а остаток меняется последним, поэтому условие верно для обеих команд
+  const sameStock = stock === undefined ? '' : ' AND id IN (SELECT product_id FROM stock WHERE qty = ?)'
+  const seen = stock === undefined ? [] : [expectedStock]
+
   const statements: D1PreparedStatement[] = []
-  const columns = Object.entries(patch).filter(([key]) => key !== 'stock')
+  const columns = Object.entries(fields)
   if (columns.length > 0) {
     const setClause = columns
       .map(([key]) => `${patchFields[key as keyof NewProduct].column} = ?`)
       .join(', ')
     statements.push(
       db
-        .prepare(`UPDATE products SET ${setClause} WHERE id = ?`)
-        .bind(...columns.map(([, value]) => value), id),
+        .prepare(`UPDATE products SET ${setClause} WHERE id = ?${sameStock}`)
+        .bind(...columns.map(([, value]) => value), id, ...seen),
     )
   }
-  if (patch.stock !== undefined) {
-    statements.push(db.prepare('UPDATE stock SET qty = ? WHERE product_id = ?').bind(patch.stock, id))
+  if (stock !== undefined) {
+    statements.push(
+      db
+        .prepare('UPDATE stock SET qty = ? WHERE product_id = ? AND qty = ?')
+        .bind(stock, id, expectedStock),
+    )
   }
 
   const results = await db.batch(statements)
   const changed = results.some((r) => r.meta.changes > 0)
-  if (!changed) return fail('Товар не найден', 404)
+  const products = await readProducts(db)
+  if (!changed) {
+    const current = products.find((p) => p.id === id)
+    return current
+      ? fail(`Остаток уже изменили: сейчас ${current.stock}. Проверьте число и сохраните ещё раз`, 409)
+      : fail('Товар не найден', 404)
+  }
 
-  return json(await readProducts(db))
+  return json(products)
 }
 
 async function deleteProduct(id: number, db: D1Database): Promise<Response> {
