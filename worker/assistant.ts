@@ -7,6 +7,13 @@ import { formatMoney } from '../src/utils/format.ts'
 import { readProducts } from './products.ts'
 
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'
+// Модель сначала рассуждает «про себя», и рассуждения расходуют тот же max_tokens, что и ответ.
+// На первом шаге они нужны: без них модель иногда забывает вызвать поиск, поэтому даём запас
+const MAX_CHOICE_TOKENS = 1500
+// На втором шаге остаётся пересказать найденное — рассуждения только съедали бы место
+const NO_THINKING = { chat_template_kwargs: { enable_thinking: false } }
+// Хватает на перечисление всех MAX_RESULTS товаров
+const MAX_ANSWER_TOKENS = 1500
 const MAX_QUESTION = 500
 const MAX_RESULTS = 20
 const MAX_NUMBER = 1_000_000_000
@@ -51,7 +58,8 @@ const SYSTEM = `Ты помощник склада мебели. Отвечай 
 После того как тебе придут результаты find_products, отвечай только на основе них:
 называй товары, цены и остатки строго как в результатах. Все цены в тенге (₸). Если результатов нет,
 так и скажи: ничего подходящего на складе не нашлось. Если вопрос не про склад,
-вежливо скажи, что умеешь отвечать только про товары на складе.`
+вежливо скажи, что умеешь отвечать только про товары на складе.
+Пиши обычным текстом без Markdown и звёздочек. Если товаров несколько, каждый — с новой строки, начиная с «– ».`
 
 // Берём то, что реально пришло, и используем только проверенные значения —
 // а не то, что попросила модель
@@ -147,24 +155,22 @@ export async function askAssistant(question: string, ai: Ai, db: D1Database): Pr
     { role: 'user', content: question },
   ]
 
-  let toolCall: { name: string; args: unknown } | null = null
+  let first: ChatCompletionsOutput
   try {
-    const first = await ai.run(MODEL, { messages, tools: [tool], max_tokens: 400 })
-    toolCall = readToolCall(first)
+    first = await ai.run(MODEL, { messages, tools: [tool], max_tokens: MAX_CHOICE_TOKENS })
   } catch (error) {
     console.error('Помощник: первый запрос не удался', error)
+    return { answer: 'Помощник сейчас недоступен. Попробуйте ещё раз', log: null, products: [] }
   }
 
-  // Модель не попросила найти товары (например, вопрос не про склад) — отвечаем тем, что есть
+  // Модель не попросила найти товары (например, вопрос не про склад) — показываем её ответ.
+  // Оборванный текст или служебную запись вызова человеку не показываем
+  const toolCall = readToolCall(first)
   if (!toolCall || toolCall.name !== 'find_products') {
-    try {
-      const plain = await ai.run(MODEL, { messages, max_tokens: 300 })
-      const answer = readText(plain) || 'Спросите про товары на складе: название, категорию или цену.'
-      return { answer, log: null, products: [] }
-    } catch (error) {
-      console.error('Помощник: ответ без инструмента не удался', error)
-      return { answer: 'Помощник сейчас недоступен. Попробуйте ещё раз', log: null, products: [] }
-    }
+    const text = readText(first)
+    const usable = text && !text.includes('tool_call') && first.choices[0]?.finish_reason !== 'length'
+    const answer = usable ? text : 'Спросите про товары на складе: название, категорию или цену.'
+    return { answer, log: null, products: [] }
   }
 
   const args = validateArgs(toolCall.args)
@@ -172,7 +178,11 @@ export async function askAssistant(question: string, ai: Ai, db: D1Database): Pr
   const log: AssistantLog = { function: 'find_products', args, count: products.length }
 
   // Цену отдаём сразу с валютой, чтобы модель не подставила свою
-  const forModel = products.map((p) => ({ ...p, price: formatMoney(p.price) }))
+  const forModel = products.map((p) => ({
+    ...p,
+    price: formatMoney(p.price),
+    material: catalog.find((c) => c.id === p.id)?.material,
+  }))
 
   const toolMessages: ChatCompletionMessageParam[] = [
     ...messages,
@@ -180,22 +190,25 @@ export async function askAssistant(question: string, ai: Ai, db: D1Database): Pr
     { role: 'tool', tool_call_id: 'call_1', content: JSON.stringify(forModel) },
   ]
 
+  // Запасной ответ без модели: результаты поиска настоящие, их можно показать напрямую
+  const listing =
+    products.length === 0
+      ? 'Ничего подходящего на складе не нашлось.'
+      : products.map((p) => `${p.name}: ${formatMoney(p.price)}, остаток ${p.stock}`).join('\n')
+
   try {
-    const final = await ai.run(MODEL, { messages: toolMessages, max_tokens: 400 })
-    const answer =
-      readText(final) ||
-      (products.length === 0
-        ? 'Ничего подходящего на складе не нашлось.'
-        : `Нашлось товаров: ${products.length}.`)
-    return { answer, log, products }
+    const final = await ai.run(MODEL, {
+      messages: toolMessages,
+      max_tokens: MAX_ANSWER_TOKENS,
+      ...NO_THINKING,
+    })
+    // length — модель упёрлась в лимит, и ответ оборван на полуслове
+    const cut = final.choices[0]?.finish_reason === 'length'
+    if (cut) console.error('Помощник: ответ модели оборван по длине')
+    return { answer: (!cut && readText(final)) || listing, log, products }
   } catch (error) {
     console.error('Помощник: итоговый ответ не удался', error)
-    // Модель недоступна, но результаты поиска настоящие — отдаём их напрямую
-    const answer =
-      products.length === 0
-        ? 'Ничего подходящего на складе не нашлось.'
-        : products.map((p) => `${p.name}: ${formatMoney(p.price)}, остаток ${p.stock}`).join('\n')
-    return { answer, log, products }
+    return { answer: listing, log, products }
   }
 }
 

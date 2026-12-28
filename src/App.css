@@ -765,6 +765,8 @@ p {
   border-top: 1px solid var(--border);
   display: grid;
   gap: 8px;
+  /* Помощник перечисляет товары с новой строки */
+  white-space: pre-line;
 }
 
 .assistant__log {
