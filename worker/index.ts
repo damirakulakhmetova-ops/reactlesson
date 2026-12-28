@@ -1,4 +1,5 @@
 import type { NewProduct, ProductPatch } from '../src/data/products.ts'
+import { askAssistant, validateQuestion } from './assistant.ts'
 import { checkPassword, clearedCookie, isAdmin, isConfigured, sessionCookie } from './auth.ts'
 import { drawProduct } from './images.ts'
 import { readProducts } from './products.ts'
@@ -340,6 +341,16 @@ async function createImage(id: number, env: Env): Promise<Response> {
   return json(await readProducts(env.DB), 201)
 }
 
+// Отвечает на вопрос о складе. Доступно всем, без входа — помощник только читает
+async function assistant(request: Request, env: Env): Promise<Response> {
+  const body = await readBody(request)
+  const question = validateQuestion(body?.question)
+  if (!question) return fail('Вопрос: от 1 до 500 символов', 400)
+
+  const result = await askAssistant(question, env.AI, env.DB)
+  return json(result)
+}
+
 async function login(request: Request, env: Env): Promise<Response> {
   if (!isConfigured(env)) return fail('Пароль ещё не настроен на сервере', 503)
 
@@ -372,10 +383,22 @@ export default {
       return json({ admin: false }, 200, { 'Set-Cookie': clearedCookie(request) })
     }
 
-    // Смотреть склад могут все, а всё, что меняет данные, — только после входа.
-    // Проверка стоит до маршрутов, поэтому новый запрос на изменение тоже будет закрыт
-    if (pathname.startsWith('/api/') && method !== 'GET' && !(await isAdmin(request, env))) {
+    // Смотреть склад и спрашивать помощника могут все, а всё, что меняет данные, —
+    // только после входа. Проверка стоит до маршрутов, поэтому новый запрос на
+    // изменение тоже будет закрыт
+    const isPublicWrite = pathname === '/api/assistant'
+    if (
+      pathname.startsWith('/api/') &&
+      method !== 'GET' &&
+      !isPublicWrite &&
+      !(await isAdmin(request, env))
+    ) {
       return fail('Войдите, чтобы менять склад', 401)
+    }
+
+    if (pathname === '/api/assistant') {
+      if (method === 'POST') return assistant(request, env)
+      return json({ error: 'Метод не поддерживается' }, 405, { Allow: 'POST' })
     }
 
     // После удачного изменения сообщаем всем открытым страницам. Ответ этого не ждёт,

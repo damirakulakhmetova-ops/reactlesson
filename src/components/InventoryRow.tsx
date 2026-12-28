@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { getStatus, type Product, type ProductPatch } from '../data/products'
 import { formatMoney } from '../utils/format'
 import { EditProductForm } from './EditProductForm'
@@ -45,7 +46,9 @@ export function InventoryRow({
               onDraw={canEdit ? onDraw : undefined}
             />
             <div>
-              <p className="product__name">{product.name}</p>
+              <p className="product__name">
+                <Link to={`/product/${product.id}`}>{product.name}</Link>
+              </p>
               <p className="product__meta">
                 {product.sku} · {product.category} · {product.material}
               </p>

@@ -1,4 +1,4 @@
-import type { NewProduct, Product, ProductPatch } from './data/products'
+import type { AssistantAnswer, NewProduct, Product, ProductPatch } from './data/products'
 
 // Что сделать, если сервер просит войти (вход истёк или пароль сменили)
 let onUnauthorized = () => {}
@@ -54,3 +54,7 @@ export const drawImage = (id: number) => request<Product[]>(`/api/images/${id}`,
 
 export const changeStock = (id: number, delta: number) =>
   request<Record<string, number>>('/api/stock', 'POST', { id, delta })
+
+// Доступно без входа: помощник только читает склад, ничего не меняет
+export const askAssistant = (question: string) =>
+  request<AssistantAnswer>('/api/assistant', 'POST', { question })

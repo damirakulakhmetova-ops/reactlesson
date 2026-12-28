@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Route, Routes } from 'react-router-dom'
 import './App.css'
 import {
   changeStock,
@@ -14,6 +15,7 @@ import {
 import { connectLive } from './live'
 import { ActivityLog } from './components/ActivityLog'
 import { AddProductForm } from './components/AddProductForm'
+import { AssistantPanel } from './components/AssistantPanel'
 import { CategoryChart } from './components/CategoryChart'
 import { CategoryFilter } from './components/CategoryFilter'
 import {
@@ -26,6 +28,7 @@ import { Layout } from './components/Layout'
 import { LowStockList } from './components/LowStockList'
 import { LoginDialog } from './components/LoginDialog'
 import { Panel } from './components/Panel'
+import { ProductPage } from './components/ProductPage'
 import { StatCard } from './components/StatCard'
 import {
   getStatus,
@@ -330,91 +333,114 @@ function App() {
         </div>
       )}
 
-      <section className="stats">
-        <StatCard label="Позиций" hint="артикулов на складе">
-          {products.length}
-        </StatCard>
-        <StatCard label="Единиц товара" hint="всего на полках">
-          {formatNumber(totalUnits)}
-        </StatCard>
-        <StatCard label="Стоимость склада" hint="по розничной цене">
-          {formatMoney(totalValue)}
-        </StatCard>
-        <StatCard
-          label="Нужно пополнить"
-          hint="мало или нет в наличии"
-          tone={needRestock.length > 0 ? 'warning' : 'default'}
-        >
-          {needRestock.length}
-        </StatCard>
-        <StatCard
-          label="Заканчивается"
-          hint="остаток меньше 3"
-          tone={runningOut.length > 0 ? 'warning' : 'default'}
-        >
-          {runningOut.length}
-        </StatCard>
-      </section>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <>
+              <section className="stats">
+                <StatCard label="Позиций" hint="артикулов на складе">
+                  {products.length}
+                </StatCard>
+                <StatCard label="Единиц товара" hint="всего на полках">
+                  {formatNumber(totalUnits)}
+                </StatCard>
+                <StatCard label="Стоимость склада" hint="по розничной цене">
+                  {formatMoney(totalValue)}
+                </StatCard>
+                <StatCard
+                  label="Нужно пополнить"
+                  hint="мало или нет в наличии"
+                  tone={needRestock.length > 0 ? 'warning' : 'default'}
+                >
+                  {needRestock.length}
+                </StatCard>
+                <StatCard
+                  label="Заканчивается"
+                  hint="остаток меньше 3"
+                  tone={runningOut.length > 0 ? 'warning' : 'default'}
+                >
+                  {runningOut.length}
+                </StatCard>
+              </section>
 
-      <div className="dashboard">
-        <div className="dashboard__main">
-          <Panel
-            title="Остатки"
-            actions={
-              <button type="button" className="btn btn--ghost" onClick={resetFilters}>
-                Сбросить
-              </button>
-            }
-          >
-            <InventoryToolbar
-              search={search}
-              onSearchChange={setSearch}
-              status={status}
-              onStatusChange={setStatus}
-              sort={sort}
-              onSortChange={setSort}
-            />
-            <CategoryFilter
-              categories={categories}
-              active={category}
-              onChange={setCategory}
-            />
-            <p className="muted small">
-              Показано {visible.length} из {products.length}
-            </p>
-            <InventoryTable
-              products={visible}
-              canEdit={admin}
-              categories={productCategories}
-              onAdjust={adjustStock}
+              <div className="dashboard">
+                <div className="dashboard__main">
+                  <Panel
+                    title="Остатки"
+                    actions={
+                      <button type="button" className="btn btn--ghost" onClick={resetFilters}>
+                        Сбросить
+                      </button>
+                    }
+                  >
+                    <InventoryToolbar
+                      search={search}
+                      onSearchChange={setSearch}
+                      status={status}
+                      onStatusChange={setStatus}
+                      sort={sort}
+                      onSortChange={setSort}
+                    />
+                    <CategoryFilter
+                      categories={categories}
+                      active={category}
+                      onChange={setCategory}
+                    />
+                    <p className="muted small">
+                      Показано {visible.length} из {products.length}
+                    </p>
+                    <InventoryTable
+                      products={visible}
+                      canEdit={admin}
+                      categories={productCategories}
+                      onAdjust={adjustStock}
+                      drawing={drawing}
+                      onDraw={drawProductImage}
+                      onUpdate={updateProductField}
+                      onDelete={deleteProductRow}
+                    />
+                  </Panel>
+
+                  <Panel title="Стоимость по категориям">
+                    <CategoryChart products={products} />
+                  </Panel>
+                </div>
+
+                <aside className="dashboard__side">
+                  <Panel title="Спросите склад">
+                    <AssistantPanel />
+                  </Panel>
+
+                  <Panel title="Требуют пополнения">
+                    <LowStockList products={needRestock} />
+                  </Panel>
+
+                  {admin && (
+                    <Panel title="Новый товар">
+                      <AddProductForm categories={productCategories} onAdd={addProduct} />
+                    </Panel>
+                  )}
+
+                  <Panel title="Журнал операций">
+                    <ActivityLog movements={movements} />
+                  </Panel>
+                </aside>
+              </div>
+            </>
+          }
+        />
+        <Route
+          path="/product/:id"
+          element={
+            <ProductPage
+              products={products}
               drawing={drawing}
-              onDraw={drawProductImage}
-              onUpdate={updateProductField}
-              onDelete={deleteProductRow}
+              onDraw={admin ? drawProductImage : undefined}
             />
-          </Panel>
-
-          <Panel title="Стоимость по категориям">
-            <CategoryChart products={products} />
-          </Panel>
-        </div>
-
-        <aside className="dashboard__side">
-          <Panel title="Требуют пополнения">
-            <LowStockList products={needRestock} />
-          </Panel>
-
-          {admin && (
-            <Panel title="Новый товар">
-              <AddProductForm categories={productCategories} onAdd={addProduct} />
-            </Panel>
-          )}
-
-          <Panel title="Журнал операций">
-            <ActivityLog movements={movements} />
-          </Panel>
-        </aside>
-      </div>
+          }
+        />
+      </Routes>
     </Layout>
   )
 }

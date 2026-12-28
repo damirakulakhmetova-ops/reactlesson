@@ -723,3 +723,50 @@ p {
     align-items: start;
   }
 }
+
+/* Страница товара */
+.product-page {
+  display: grid;
+  gap: 16px;
+}
+
+.product-page__image .product__image {
+  width: 160px;
+  height: 160px;
+}
+
+.product-page__info {
+  display: grid;
+  gap: 8px;
+}
+
+.product-page__price {
+  font-size: 1.4rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.product-page__description {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
+@media (min-width: 640px) {
+  .product-page {
+    grid-template-columns: 160px 1fr;
+    align-items: start;
+  }
+}
+
+/* Помощник «Спросите склад» */
+.assistant__answer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
+}
+
+.assistant__log {
+  word-break: break-word;
+}

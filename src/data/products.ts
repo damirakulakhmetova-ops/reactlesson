@@ -45,3 +45,20 @@ export const initialMovements: Movement[] = [
   { id: 2, productName: 'Письменный стол «Лофт»', type: 'out', qty: 4, date: '2026-12-10T11:05:00' },
   { id: 1, productName: 'Стол-трансформер «Мини»', type: 'out', qty: 2, date: '2026-12-09T17:40:00' },
 ]
+
+// --- «Спросите склад»: ответ помощника ---
+
+export type FoundProduct = { id: number; name: string; price: number; stock: number }
+
+// Какую функцию вызвал помощник, с какими (уже проверенными) аргументами и сколько нашлось
+export type AssistantLog = {
+  function: string
+  args: Record<string, unknown>
+  count: number
+}
+
+export type AssistantAnswer = {
+  answer: string
+  log: AssistantLog | null
+  products: FoundProduct[]
+}
