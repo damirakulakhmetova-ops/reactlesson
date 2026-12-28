@@ -4,7 +4,8 @@ import type { Product } from '../data/products'
 type Props = {
   product: Product
   drawing: boolean
-  onDraw: (id: number) => void
+  // Нет без входа: тогда остаётся просто цветной квадрат
+  onDraw?: (id: number) => void
 }
 
 // Картинка товара из KV. Если её ещё нет — квадрат цвета товара с кнопкой «нарисовать»
@@ -24,7 +25,7 @@ export function ProductImage({ product, drawing, onDraw }: Props) {
           onError={() => setFailed(true)}
         />
       )}
-      {!hasImage && (
+      {!hasImage && onDraw && (
         <button
           type="button"
           className={drawing ? 'product__draw product__draw--busy' : 'product__draw'}

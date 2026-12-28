@@ -7,6 +7,7 @@ import { StockBadge } from './StockBadge'
 
 type Props = {
   product: Product
+  canEdit: boolean
   categories: string[]
   onAdjust: (id: number, delta: number) => void
   drawing: boolean
@@ -17,6 +18,7 @@ type Props = {
 
 export function InventoryRow({
   product,
+  canEdit,
   categories,
   onAdjust,
   drawing,
@@ -40,7 +42,7 @@ export function InventoryRow({
               key={product.imageVersion}
               product={product}
               drawing={drawing}
-              onDraw={onDraw}
+              onDraw={canEdit ? onDraw : undefined}
             />
             <div>
               <p className="product__name">{product.name}</p>
@@ -61,43 +63,47 @@ export function InventoryRow({
         <td data-label="Статус">
           <StockBadge status={getStatus(product)} />
         </td>
-        <td data-label="Движение">
-          <div className="adjust">
-            <input
-              type="number"
-              min={1}
-              className="input adjust__qty"
-              aria-label={`Количество для «${product.name}»`}
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
-            />
-            <button
-              type="button"
-              className="btn btn--in"
-              disabled={!valid}
-              onClick={() => onAdjust(product.id, amount)}
-              title="Приход"
-            >
-              + Приход
-            </button>
-            <button
-              type="button"
-              className="btn btn--out"
-              disabled={!valid || amount > product.stock}
-              onClick={() => onAdjust(product.id, -amount)}
-              title="Отгрузка"
-            >
-              − Отгрузка
-            </button>
-          </div>
-        </td>
-        <td data-label="Действия">
-          <button type="button" className="btn btn--ghost" onClick={() => setEditing((v) => !v)}>
-            {editing ? 'Закрыть' : 'Изменить'}
-          </button>
-        </td>
+        {canEdit && (
+          <>
+            <td data-label="Движение">
+              <div className="adjust">
+                <input
+                  type="number"
+                  min={1}
+                  className="input adjust__qty"
+                  aria-label={`Количество для «${product.name}»`}
+                  value={qty}
+                  onChange={(e) => setQty(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn--in"
+                  disabled={!valid}
+                  onClick={() => onAdjust(product.id, amount)}
+                  title="Приход"
+                >
+                  + Приход
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--out"
+                  disabled={!valid || amount > product.stock}
+                  onClick={() => onAdjust(product.id, -amount)}
+                  title="Отгрузка"
+                >
+                  − Отгрузка
+                </button>
+              </div>
+            </td>
+            <td data-label="Действия">
+              <button type="button" className="btn btn--ghost" onClick={() => setEditing((v) => !v)}>
+                {editing ? 'Закрыть' : 'Изменить'}
+              </button>
+            </td>
+          </>
+        )}
       </tr>
-      {editing && (
+      {canEdit && editing && (
         <tr className="inventory__edit-row">
           <td colSpan={7}>
             <EditProductForm

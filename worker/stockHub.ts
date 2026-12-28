@@ -2,11 +2,17 @@ import { DurableObject } from 'cloudflare:workers'
 import type { LiveMessage } from '../src/data/products.ts'
 import { readProducts } from './products.ts'
 
-// Сколько картинок можно нарисовать за сутки (по UTC). Входа на сайте нет, и лимит
-// не даёт постороннему израсходовать весь бесплатный объём Workers AI
+// Сколько картинок можно нарисовать за сутки (по UTC): лимит бережёт бесплатный объём
+// Workers AI
 const DAILY_IMAGES = 50
 // Если рисование оборвалось без ответа, через это время можно попробовать снова
 const DRAWING_TIMEOUT_MS = 60_000
+
+// Защита от подбора пароля: столько попыток с одного адреса за указанное время
+const LOGIN_ATTEMPTS = 10
+const LOGIN_WINDOW_MS = 15 * 60_000
+
+type LoginAttempts = Record<string, { count: number; resetAt: number }>
 
 // Один на весь склад: держит WebSocket-соединения открытых страниц и рассылает им
 // свежие товары. Сами данные хранятся в D1, здесь их нет
@@ -78,6 +84,29 @@ export class StockHub extends DurableObject<Env> {
 
   finishDrawing(id: number): void {
     this.drawing.delete(id)
+  }
+
+  // Засчитывает попытку входа. false — попыток слишком много, пароль даже не проверяем
+  registerLogin(address: string): boolean {
+    const now = Date.now()
+    const saved = this.ctx.storage.kv.get<LoginAttempts>('logins') ?? {}
+    // Устаревшие записи удаляем, чтобы адреса не копились
+    const attempts = Object.fromEntries(
+      Object.entries(saved).filter(([, { resetAt }]) => resetAt > now),
+    )
+    const current = attempts[address] ?? { count: 0, resetAt: now + LOGIN_WINDOW_MS }
+    if (current.count >= LOGIN_ATTEMPTS) return false
+
+    attempts[address] = { ...current, count: current.count + 1 }
+    this.ctx.storage.kv.put('logins', attempts)
+    return true
+  }
+
+  // После верного пароля счётчик начинается заново
+  resetLogin(address: string): void {
+    const attempts = this.ctx.storage.kv.get<LoginAttempts>('logins') ?? {}
+    delete attempts[address]
+    this.ctx.storage.kv.put('logins', attempts)
   }
 
   // Страницы меняют данные только через API, поэтому их сообщения не обрабатываем

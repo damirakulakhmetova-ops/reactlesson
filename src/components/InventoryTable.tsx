@@ -3,6 +3,8 @@ import { InventoryRow } from './InventoryRow'
 
 type Props = {
   products: Product[]
+  // Без входа таблица только для просмотра
+  canEdit: boolean
   categories: string[]
   onAdjust: (id: number, delta: number) => void
   // id товаров, для которых сейчас рисуется картинка
@@ -14,6 +16,7 @@ type Props = {
 
 export function InventoryTable({
   products,
+  canEdit,
   categories,
   onAdjust,
   drawing,
@@ -34,8 +37,8 @@ export function InventoryTable({
           <th>Цена</th>
           <th>Остаток</th>
           <th>Статус</th>
-          <th>Движение</th>
-          <th>Действия</th>
+          {canEdit && <th>Движение</th>}
+          {canEdit && <th>Действия</th>}
         </tr>
       </thead>
       <tbody>
@@ -43,6 +46,7 @@ export function InventoryTable({
           <InventoryRow
             key={p.id}
             product={p}
+            canEdit={canEdit}
             categories={categories}
             onAdjust={onAdjust}
             drawing={drawing.has(p.id)}

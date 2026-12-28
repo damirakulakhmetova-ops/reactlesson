@@ -20,6 +20,9 @@
   "kv_namespaces": [{ "binding": "IMAGES", "id": "fd714cd7987f4a3b94f506d3c4335663" }],
   // Workers AI работает только в Cloudflare, поэтому и при разработке запросы идут туда
   "ai": { "binding": "AI", "remote": true },
+  // Пароль для изменения склада. Само значение хранится в Cloudflare, а не в коде:
+  // npx wrangler secret put ADMIN_PASSWORD
+  "secrets": { "required": ["ADMIN_PASSWORD"] },
   "durable_objects": {
     "bindings": [{ "name": "STOCK_HUB", "class_name": "StockHub" }]
   },

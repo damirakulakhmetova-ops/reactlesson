@@ -6,6 +6,9 @@ import {
   deleteProduct,
   drawImage,
   fetchProducts,
+  fetchSession,
+  logout,
+  setUnauthorizedHandler,
   updateProduct,
 } from './api'
 import { connectLive } from './live'
@@ -21,6 +24,7 @@ import {
 import { InventoryTable } from './components/InventoryTable'
 import { Layout } from './components/Layout'
 import { LowStockList } from './components/LowStockList'
+import { LoginDialog } from './components/LoginDialog'
 import { Panel } from './components/Panel'
 import { StatCard } from './components/StatCard'
 import {
@@ -66,6 +70,11 @@ function App() {
 
   // Товары, для которых эта страница сейчас рисует картинку
   const [drawing, setDrawing] = useState<ReadonlySet<number>>(new Set())
+
+  // Вход: без него склад можно только смотреть. Настоящая проверка — на сервере,
+  // здесь лишь прячем кнопки, которые всё равно не сработают
+  const [admin, setAdmin] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(false)
 
   // Состояние контролируемых фильтров
   const [search, setSearch] = useState('')
@@ -124,6 +133,17 @@ function App() {
       document.removeEventListener('visibilitychange', refreshIfVisible)
     }
   }, [refresh, applyResponse])
+
+  useEffect(() => {
+    fetchSession().then(
+      (session) => setAdmin(session.admin),
+      () => {}, // нет связи — об этом уже сообщит загрузка товаров
+    )
+    // Вход истёк посреди работы: просим пароль, но открытые формы не закрываем,
+    // чтобы введённое не пропало
+    setUnauthorizedHandler(() => setLoginOpen(true))
+    return () => setUnauthorizedHandler(() => {})
+  }, [])
 
   // Сохраняем выбранную категорию отдельно — чтобы при обновлении страницы
   // остался открытым тот же фильтр
@@ -231,6 +251,16 @@ function App() {
     if (product) logMovement({ productName: product.name, type: 'out', qty: product.stock })
   }
 
+  const handleLogout = async () => {
+    try {
+      await logout()
+      setAdmin(false)
+      setActionError('')
+    } catch (e) {
+      setActionError(`Выход: ${(e as Error).message}`)
+    }
+  }
+
   const resetFilters = () => {
     setSearch('')
     setCategory(ALL)
@@ -256,7 +286,28 @@ function App() {
   }
 
   return (
-    <Layout>
+    <Layout
+      actions={
+        <button
+          type="button"
+          className="btn btn--ghost"
+          onClick={admin ? handleLogout : () => setLoginOpen(true)}
+        >
+          {admin ? 'Выйти' : 'Войти'}
+        </button>
+      }
+    >
+      {loginOpen && (
+        <LoginDialog
+          onSuccess={() => {
+            setAdmin(true)
+            setLoginOpen(false)
+            setActionError('')
+          }}
+          onClose={() => setLoginOpen(false)}
+        />
+      )}
+
       {error && (
         <div className="notice" role="alert">
           <span>{error}</span>
@@ -327,6 +378,7 @@ function App() {
             </p>
             <InventoryTable
               products={visible}
+              canEdit={admin}
               categories={productCategories}
               onAdjust={adjustStock}
               drawing={drawing}
@@ -346,9 +398,11 @@ function App() {
             <LowStockList products={needRestock} />
           </Panel>
 
-          <Panel title="Новый товар">
-            <AddProductForm categories={productCategories} onAdd={addProduct} />
-          </Panel>
+          {admin && (
+            <Panel title="Новый товар">
+              <AddProductForm categories={productCategories} onAdd={addProduct} />
+            </Panel>
+          )}
 
           <Panel title="Журнал операций">
             <ActivityLog movements={movements} />

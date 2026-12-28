@@ -575,6 +575,19 @@ p {
   color: var(--danger);
 }
 
+.dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
 /* Сообщение об ошибке видно при любой прокрутке */
 .notice {
   position: fixed;
@@ -630,11 +643,6 @@ p {
     padding: 16px 32px;
   }
 
-  .dashboard {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    align-items: start;
-  }
-
   .inventory {
     display: table;
   }
@@ -687,12 +695,8 @@ p {
   }
 }
 
-/* Узкий desktop: таблица стоит рядом с боковой колонкой, экономим ширину */
-@media (min-width: 1100px) and (max-width: 1399px) {
-  .dashboard {
-    grid-template-columns: minmax(0, 1fr) 280px;
-  }
-
+/* В таблице семь столбцов, поэтому на desktop экономим ширину */
+@media (min-width: 1100px) {
   .product__image {
     width: 44px;
     height: 44px;
@@ -709,5 +713,13 @@ p {
 
   .adjust .btn {
     padding-inline: 8px;
+  }
+}
+
+/* Боковая колонка встаёт рядом, только когда таблице хватает места */
+@media (min-width: 1280px) {
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    align-items: start;
   }
 }

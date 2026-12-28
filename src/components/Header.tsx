@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ThemeToggle } from './ThemeToggle'
 
 const today = new Intl.DateTimeFormat('ru-RU', {
@@ -6,7 +7,7 @@ const today = new Intl.DateTimeFormat('ru-RU', {
   month: 'long',
 }).format(new Date())
 
-export function Header() {
+export function Header({ children }: { children?: ReactNode }) {
   return (
     <header className="header">
       <div>
@@ -15,6 +16,7 @@ export function Header() {
       </div>
       <div className="header__actions">
         <span className="header__date">{today}</span>
+        {children}
         <ThemeToggle />
       </div>
     </header>

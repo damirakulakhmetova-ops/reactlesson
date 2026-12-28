@@ -1,5 +1,11 @@
 import type { NewProduct, Product, ProductPatch } from './data/products'
 
+// Что сделать, если сервер просит войти (вход истёк или пароль сменили)
+let onUnauthorized = () => {}
+export const setUnauthorizedHandler = (handler: () => void) => {
+  onUnauthorized = handler
+}
+
 // Общая часть всех запросов: понятный текст ошибки вместо технического
 async function request<T>(url: string, method: string, body?: unknown): Promise<T> {
   let response: Response
@@ -20,11 +26,18 @@ async function request<T>(url: string, method: string, body?: unknown): Promise<
 
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok || data === null) {
+    if (response.status === 401) onUnauthorized()
     const message = (data as { error?: unknown } | null)?.error
     throw new Error(typeof message === 'string' ? message : 'Ошибка сервера. Попробуйте ещё раз')
   }
   return data as T
 }
+
+type Session = { admin: boolean }
+
+export const fetchSession = () => request<Session>('/api/session', 'GET')
+export const login = (password: string) => request<Session>('/api/login', 'POST', { password })
+export const logout = () => request<Session>('/api/logout', 'POST')
 
 export const fetchProducts = () => request<Product[]>('/api/products', 'GET')
 

@@ -1,4 +1,5 @@
 import type { NewProduct, ProductPatch } from '../src/data/products.ts'
+import { checkPassword, clearedCookie, isAdmin, isConfigured, sessionCookie } from './auth.ts'
 import { drawProduct } from './images.ts'
 import { readProducts } from './products.ts'
 
@@ -318,10 +319,43 @@ async function createImage(id: number, env: Env): Promise<Response> {
   return json(await readProducts(env.DB), 201)
 }
 
+async function login(request: Request, env: Env): Promise<Response> {
+  if (!isConfigured(env)) return fail('Пароль ещё не настроен на сервере', 503)
+
+  const password = (await readBody(request))?.password
+  if (typeof password !== 'string' || password.length > MAX_TEXT) {
+    return fail('Введите пароль', 400)
+  }
+
+  const address = request.headers.get('CF-Connecting-IP') ?? 'local'
+  const hub = getHub(env)
+  if (!(await hub.registerLogin(address))) {
+    return fail('Слишком много попыток. Попробуйте через 15 минут', 429)
+  }
+  if (!(await checkPassword(password, env))) return fail('Неверный пароль', 401)
+
+  await hub.resetLogin(address)
+  return json({ admin: true }, 200, { 'Set-Cookie': await sessionCookie(request, env) })
+}
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url)
     const { method } = request
+
+    if (pathname === '/api/session' && method === 'GET') {
+      return json({ admin: await isAdmin(request, env) })
+    }
+    if (pathname === '/api/login' && method === 'POST') return login(request, env)
+    if (pathname === '/api/logout' && method === 'POST') {
+      return json({ admin: false }, 200, { 'Set-Cookie': clearedCookie(request) })
+    }
+
+    // Смотреть склад могут все, а всё, что меняет данные, — только после входа.
+    // Проверка стоит до маршрутов, поэтому новый запрос на изменение тоже будет закрыт
+    if (pathname.startsWith('/api/') && method !== 'GET' && !(await isAdmin(request, env))) {
+      return fail('Войдите, чтобы менять склад', 401)
+    }
 
     // После удачного изменения сообщаем всем открытым страницам. Ответ этого не ждёт,
     // а сбой рассылки не отменяет уже сохранённое изменение
